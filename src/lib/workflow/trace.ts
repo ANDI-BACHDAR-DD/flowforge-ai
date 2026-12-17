@@ -1,4 +1,4 @@
-import type { StepStatus } from "@/lib/db/schema";
+import type { Json, StepStatus } from "@/lib/db/schema";
 import type { WorkflowEdge } from "./definition";
 
 /** What one run did at one node. `branch` is the answer of an IF_ELSE node. */
@@ -14,3 +14,7 @@ export function edgeState(edge: WorkflowEdge, steps: TraceStep[] | undefined): E
   if (edge.sourceHandle && edge.sourceHandle !== String(source.branch)) return "SKIPPED";
   return target.status;
 }
+
+/** The answer of a condition, read from its stored output. */
+export const branchOf = (output: Json | undefined): boolean | null =>
+  output && typeof output === "object" && !Array.isArray(output) && typeof output.result === "boolean" ? output.result : null;

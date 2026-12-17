@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
 import type { Json } from "@/lib/db/schema";
+import type { RunDetail } from "@/lib/runs";
 import type { WorkflowDefinition } from "@/lib/workflow/definition";
 import type { Problem } from "@/lib/workflow/validate";
 
@@ -9,6 +10,8 @@ export type EditorInfo = {
   problems: Problem[];
   /** Empty fields are only marked once someone tries to activate. Before that they are simply not filled in yet. */
   showEmpty: boolean;
+  /** The test being watched, if any. */
+  run: RunDetail | undefined;
   samples: Record<string, Json>;
   secretNames: string[];
   webhookUrl: string;

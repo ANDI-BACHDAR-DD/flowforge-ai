@@ -1,10 +1,11 @@
 "use client";
 
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ReactFlowProvider, useReactFlow } from "@xyflow/react";
-import { ArrowLeft, LayoutGrid, LoaderCircle, Redo2, Trash2, Undo2 } from "lucide-react";
+import { ArrowLeft, LayoutGrid, LoaderCircle, Play, Redo2, Trash2, Undo2 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useEffectEvent, useMemo, useState, useTransition } from "react";
-import { deleteWorkflowAction, saveWorkflowAction } from "@/app/(app)/workflows/actions";
+import { deleteWorkflowAction, listenAction, saveWorkflowAction, testWorkflowAction } from "@/app/(app)/workflows/actions";
 import type { Json } from "@/lib/db/schema";
 import { cn } from "@/lib/utils";
 import type { NodeType, WorkflowDefinition } from "@/lib/workflow/definition";
@@ -18,6 +19,8 @@ import { Canvas, DRAG_TYPE, fitViewOptions } from "./canvas";
 import { InfoContext, useInfo, type EditorInfo } from "./info";
 import { NodePanel } from "./node-panel";
 import { createEditorStore, EditorContext, toDefinition, useEditor, useEditorStore } from "./store";
+import { TestPanel } from "./test-panel";
+import { useTestRun, type Test } from "./use-test-run";
 
 export type EditorWorkflow = {
   id: string; name: string; description: string; isActive: boolean; definition: WorkflowDefinition; version: string;
@@ -26,9 +29,10 @@ export type EditorWorkflow = {
 
 export function WorkflowEditor({ workflow }: { workflow: EditorWorkflow }) {
   const [store] = useState(() => createEditorStore(workflow));
+  const [client] = useState(() => new QueryClient());
   return (
     <EditorContext value={store}>
-      <ReactFlowProvider><Workspace workflow={workflow} /></ReactFlowProvider>
+      <QueryClientProvider client={client}><ReactFlowProvider><Workspace workflow={workflow} /></ReactFlowProvider></QueryClientProvider>
     </EditorContext>
   );
 }
@@ -48,7 +52,7 @@ function Workspace({ workflow }: { workflow: EditorWorkflow }) {
   const description = useEditor((s) => s.description);
   const nodes = useEditor((s) => s.nodes);
   const edges = useEditor((s) => s.edges);
-  const { samples, secretNames, webhookUrl } = workflow;
+  const { secretNames, webhookUrl } = workflow;
 
   const definition = useMemo(() => toDefinition({ nodes, edges }), [nodes, edges]);
   const problems = useMemo(() => [...structureProblems(definition), ...setupProblems(definition, secretNames)], [definition, secretNames]);
@@ -62,22 +66,48 @@ function Workspace({ workflow }: { workflow: EditorWorkflow }) {
   const [saving, startSaving] = useTransition();
   const dirty = content !== savedContent;
 
-  const save = (active: boolean) => {
-    if (saving) return;
-    startSaving(async () => {
-      const result = await saveWorkflowAction(workflow.id, { name, description, definition, isActive: active, version });
-      if (!result.ok) {
-        setNotice({ tone: "error", text: Object.values(result.fields ?? {})[0] ?? result.message, reload: result.code === "CONFLICT" });
-        if (result.code === "INCOMPLETE") showProblems();
-        return;
-      }
-      setVersion(result.data);
-      setSavedContent(content);
-      setNotice(active === isActive ? null : { tone: "info", text: active ? "Workflow aktif." : "Workflow dinonaktifkan." });
-      setIsActive(active);
-    });
+  /** Returns whether everything on screen is now stored. */
+  const persist = async (active: boolean): Promise<boolean> => {
+    const result = await saveWorkflowAction(workflow.id, { name, description, definition, isActive: active, version });
+    if (!result.ok) {
+      setNotice({ tone: "error", text: Object.values(result.fields ?? {})[0] ?? result.message, reload: result.code === "CONFLICT" });
+      if (result.code === "INCOMPLETE") showProblems();
+      return false;
+    }
+    setVersion(result.data);
+    setSavedContent(content);
+    setNotice(active === isActive ? null : { tone: "info", text: active ? "Workflow aktif." : "Workflow dinonaktifkan." });
+    setIsActive(active);
+    return true;
   };
+  const save = (active: boolean) => {
+    if (!saving) startSaving(async () => void (await persist(active)));
+  };
+
+  const [testing, setTesting] = useState(false);
+  const [test, setTest] = useState<Test>(null);
+  const watched = useTestRun(workflow.id, test);
+  const [starting, startTest] = useTransition();
+  const begin = (start: () => Promise<{ ok: true; data: Test } | { ok: false; message: string }>) =>
+    startTest(async () => {
+      if (dirty && !(await persist(isActive))) return;
+      const result = await start();
+      if (result.ok) setTest(result.data);
+      setNotice(result.ok ? null : { tone: "error", text: result.message });
+    });
+  const runTest = (sample: string) => begin(async () => {
+    const result = await testWorkflowAction(workflow.id, sample);
+    return result.ok ? { ok: true, data: { runId: result.data } } : result;
+  });
+  const listen = () => begin(async () => {
+    const result = await listenAction(workflow.id);
+    return result.ok ? { ok: true, data: { since: result.data, until: Date.now() + 5 * 60_000 } } : result;
+  });
+  // Real output of the test replaces the older samples, so the suggestions show the newest data.
+  const samples = useMemo(() => ({ ...workflow.samples, ...Object.fromEntries((watched.run?.steps ?? []).filter((s) => s.status === "SUCCESS" && s.output !== null).map((s) => [s.nodeId, s.output])) }), [workflow.samples, watched.run]);
+
   const showProblems = () => {
+    setTesting(false);
     setShowEmpty(true);
     store.getState().select(null);
   };
@@ -121,7 +151,7 @@ function Workspace({ workflow }: { workflow: EditorWorkflow }) {
     };
   }, []);
 
-  const info: EditorInfo = { definition, problems, showEmpty, samples, secretNames, webhookUrl, notify: (text) => setNotice(text ? { tone: "error", text } : null) };
+  const info: EditorInfo = { definition, problems, showEmpty, run: watched.run, samples, secretNames, webhookUrl, notify: (text) => setNotice(text ? { tone: "error", text } : null) };
   const selected = definition.nodes.find((n) => nodes.some((f) => f.id === n.id && f.selected));
 
   return (
@@ -134,6 +164,7 @@ function Workspace({ workflow }: { workflow: EditorWorkflow }) {
             <p role="status" className="text-sm text-muted">{saving ? "Menyimpan" : dirty ? "Belum disimpan" : "Tersimpan"}</p>
             <div className="ml-auto flex items-center gap-1 sm:gap-2">
               <History />
+              <Button variant="outline" size="sm" aria-pressed={testing} className="max-sm:px-2.5" onClick={() => { store.getState().select(null); setTesting(true); }}><Play aria-hidden />Uji</Button>
               <Button size="sm" disabled={!dirty || saving} onClick={() => save(isActive)}>{saving && <LoaderCircle className="animate-spin" aria-hidden />}Simpan</Button>
               <button type="button" role="switch" aria-checked={isActive} disabled={saving} onClick={toggle} className="ml-1 flex h-9 items-center gap-2 rounded-md px-1 text-sm font-semibold disabled:opacity-55">
                 <span aria-hidden className={cn("flex h-6 w-10 items-center rounded-full p-0.5 transition-colors", isActive ? "bg-pass" : "bg-[#7f8ca1]")}><span className={cn("size-5 rounded-full bg-white transition-transform", isActive && "translate-x-4")} /></span>
@@ -155,7 +186,12 @@ function Workspace({ workflow }: { workflow: EditorWorkflow }) {
               )}
             </div>
             <aside aria-label="Pengaturan" className="border-t bg-paper p-5 lg:overflow-y-auto lg:border-t-0 lg:border-l">
-              {selected ? <NodePanel key={selected.id} node={selected} /> : <WorkflowPanel workflowId={workflow.id} onDelete={() => setSavedContent(content)} />}
+              {selected ? (
+                <>
+                  {testing && <Button variant="ghost" size="sm" className="-mt-2 mb-2 -ml-3" onClick={() => store.getState().select(null)}><ArrowLeft aria-hidden />Hasil uji</Button>}
+                  <NodePanel key={selected.id} node={selected} />
+                </>
+              ) : testing ? <TestPanel test={watched} busy={starting} onRun={runTest} onListen={listen} onClose={() => { setTesting(false); setTest(null); }} /> : <WorkflowPanel workflowId={workflow.id} onDelete={() => setSavedContent(content)} />}
             </aside>
           </div>
         </div>
@@ -172,9 +208,9 @@ function History() {
   const { undo, redo, tidy } = store.getState();
   return (
     <>
-      <Button variant="ghost" size="sm" disabled={!canUndo} onClick={undo} aria-label="Urungkan" title="Urungkan (Ctrl+Z)"><Undo2 aria-hidden /></Button>
-      <Button variant="ghost" size="sm" disabled={!canRedo} onClick={redo} aria-label="Ulangi" title="Ulangi (Ctrl+Shift+Z)"><Redo2 aria-hidden /></Button>
-      <Button variant="outline" size="sm" onClick={() => { tidy(); requestAnimationFrame(() => void fitView({ duration: 250, ...fitViewOptions })); }}><LayoutGrid aria-hidden /><span className="max-sm:sr-only">Rapikan</span></Button>
+      <Button variant="ghost" size="sm" className="max-sm:px-2" disabled={!canUndo} onClick={undo} aria-label="Urungkan" title="Urungkan (Ctrl+Z)"><Undo2 aria-hidden /></Button>
+      <Button variant="ghost" size="sm" className="max-sm:px-2" disabled={!canRedo} onClick={redo} aria-label="Ulangi" title="Ulangi (Ctrl+Shift+Z)"><Redo2 aria-hidden /></Button>
+      <Button variant="outline" size="sm" className="max-sm:px-2.5" onClick={() => { tidy(); requestAnimationFrame(() => void fitView({ duration: 250, ...fitViewOptions })); }}><LayoutGrid aria-hidden /><span className="max-sm:sr-only">Rapikan</span></Button>
     </>
   );
 }

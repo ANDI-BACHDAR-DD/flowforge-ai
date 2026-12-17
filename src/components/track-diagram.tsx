@@ -2,10 +2,9 @@ import type { WorkflowDefinition } from "@/lib/workflow/definition";
 import { depths } from "@/lib/workflow/graph";
 import { nodeNames } from "@/lib/workflow/nodes";
 import { edgeState, type TraceStep } from "@/lib/workflow/trace";
-import { icons, Plate } from "./node-plate";
+import { colors, icons, Plate, StatusBadge } from "./node-plate";
 import { place, track } from "./track";
 
-const colors = { idle: "#14233c", SUCCESS: "#15713f", FAILED: "#bd271e", SKIPPED: "#bcc8d6" };
 const words = { SUCCESS: "berhasil", FAILED: "gagal", SKIPPED: "dilewati" };
 const STEP_MS = 170;
 
@@ -60,12 +59,7 @@ function Plan({ definition, steps, vertical }: Props & { vertical: boolean }) {
             <title>{`${nodeNames[node.type]}: ${node.data.label}${status ? `, ${words[status]}` : ""}`}</title>
             <Plate type={node.type} fill={off ? "#ffffff" : color} stroke={color} strokeWidth={3} className="transition-[fill,stroke] duration-200" style={{ transitionDelay: delay(node.id) }} />
             <Icon x={-11} y={-11} width={22} height={22} color={off ? "#7f8ca1" : "#ffffff"} aria-hidden />
-            {(status === "SUCCESS" || status === "FAILED") && (
-              <g transform="translate(19 -19)">
-                <circle r={9} fill="#ffffff" stroke={color} strokeWidth={2} />
-                <path d={status === "SUCCESS" ? "M-4 0.5l3 3 5-6" : "M-3-3l6 6M3-3l-6 6"} fill="none" stroke={color} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" />
-              </g>
-            )}
+            {(status === "SUCCESS" || status === "FAILED") && <StatusBadge status={status} />}
             <text textAnchor={vertical ? "start" : "middle"} fontSize={14} fontWeight={600} fill={off ? "#667389" : "#14233c"}>
               {text.map((line, i) => <tspan key={i} x={vertical ? 34 : 0} y={vertical ? 5 + (i - (text.length - 1) / 2) * 17 : 45}>{line}</tspan>)}
             </text>

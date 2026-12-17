@@ -6,10 +6,11 @@ import {
   type Connection, type ConnectionLineComponentProps, type EdgeProps, type NodeProps,
 } from "@xyflow/react";
 import { X } from "lucide-react";
-import type { DragEvent } from "react";
+import { useMemo, type DragEvent } from "react";
 import { isTrigger, type NodeType } from "@/lib/workflow/definition";
 import { connectionProblem } from "@/lib/workflow/validate";
-import { icons, Plate } from "../node-plate";
+import { branchOf, edgeState } from "@/lib/workflow/trace";
+import { colors, icons, Plate, StatusBadge } from "../node-plate";
 import { HALF, track } from "../track";
 import { useInfo } from "./info";
 import { useEditor, useEditorStore, type FlowEdge, type FlowNode } from "./store";
@@ -17,17 +18,22 @@ import { useEditor, useEditorStore, type FlowEdge, type FlowNode } from "./store
 export const DRAG_TYPE = "application/x-flowforge-step";
 
 function StepNode({ id, type, data, selected }: NodeProps<FlowNode>) {
-  const { problems } = useInfo();
+  const { problems, run } = useInfo();
   const Icon = icons[type];
+  const status = run?.steps.find((s) => s.nodeId === id)?.status;
+  const waiting = !status && (run?.status === "PENDING" || run?.status === "RUNNING");
+  const color = status ? colors[status] : waiting ? "#7f8ca1" : "#14233c";
+  const off = status === "SKIPPED";
   return (
     <div className="relative size-[46px]">
       <svg viewBox="-23 -23 46 46" className="size-full overflow-visible" aria-hidden>
         {selected && <Plate type={type} fill="none" stroke="#f6ba0a" strokeWidth={14} />}
-        <Plate type={type} fill="#14233c" stroke="#14233c" strokeWidth={3} />
-        <Icon x={-11} y={-11} width={22} height={22} color="#ffffff" />
-        {problems.some((p) => p.nodeId === id) && (
-          <g transform="translate(19 -19)"><circle r={9} fill="#ffffff" stroke="#bd271e" strokeWidth={2} /><path d="M0-4.5v5M0 3.6v.8" stroke="#bd271e" strokeWidth={2.2} strokeLinecap="round" /></g>
+        <Plate type={type} fill={off ? "#ffffff" : color} stroke={color} strokeWidth={3} className="transition-[fill,stroke] duration-200" />
+        <Icon x={-11} y={-11} width={22} height={22} color={off ? "#7f8ca1" : "#ffffff"} />
+        {!status && problems.some((p) => p.nodeId === id) && (
+          <g transform={type === "IF_ELSE" ? "translate(0 -27)" : "translate(19 -19)"}><circle r={9} fill="#ffffff" stroke="#bd271e" strokeWidth={2} /><path d="M0-4.5v5M0 3.6v.8" stroke="#bd271e" strokeWidth={2.2} strokeLinecap="round" /></g>
         )}
+        {(status === "SUCCESS" || status === "FAILED") && <StatusBadge status={status} above={type === "IF_ELSE"} />}
       </svg>
       {!isTrigger(type) && <Handle type="target" position={Position.Left} />}
       {type === "IF_ELSE" ? (
@@ -42,7 +48,12 @@ function StepNode({ id, type, data, selected }: NodeProps<FlowNode>) {
 }
 
 function TrackEdge({ id, source, target, sourceHandleId, selected }: EdgeProps<FlowEdge>) {
+  const { run, definition } = useInfo();
   const removeEdge = useEditor((s) => s.removeEdge);
+  const trace = run?.steps.map((s) => ({ nodeId: s.nodeId, status: s.status, branch: branchOf(s.output) }));
+  const edge = definition.edges.find((e) => e.id === id);
+  // Only coloured once the step at the end has been decided.
+  const travelled = trace?.some((s) => s.nodeId === target) && edge ? colors[edgeState(edge, trace)] : trace && run?.status !== "SUCCESS" && run?.status !== "FAILED" ? colors.SKIPPED : colors.idle;
   const from = useInternalNode(source)?.internals.positionAbsolute;
   const to = useInternalNode(target)?.internals.positionAbsolute;
   if (!from || !to) return null;
@@ -59,7 +70,7 @@ function TrackEdge({ id, source, target, sourceHandleId, selected }: EdgeProps<F
   } else if (a.y === b.y) middle = { x: (a.x + b.x) / 2, y: a.y };
   return (
     <>
-      <BaseEdge path={d} interactionWidth={26} style={{ stroke: selected ? "#dfa600" : "#14233c", strokeWidth: 7, strokeLinejoin: "round" }} />
+      <BaseEdge path={d} interactionWidth={26} style={{ stroke: selected ? "#dfa600" : travelled, transition: "stroke 200ms", strokeWidth: 7, strokeLinejoin: "round" }} />
       {sourceHandleId && <text x={label.x} y={label.y} fontSize={13} fontWeight={600} fill="#54617a">{sourceHandleId === "true" ? "ya" : "tidak"}</text>}
       {selected && (
         <EdgeLabelRenderer>
@@ -97,7 +108,14 @@ export function Canvas() {
   const store = useEditorStore();
   const nodes = useEditor((s) => s.nodes);
   const edges = useEditor((s) => s.edges);
-  const { definition, notify } = useInfo();
+  const { definition, notify, run } = useInfo();
+  // Two branches share their first stretch. The one that was travelled is drawn last, so it stays visible.
+  const layered = useMemo(() => {
+    const skipped = new Set(run?.steps.filter((s) => s.status === "SKIPPED").map((s) => s.nodeId));
+    const branches = new Map(run?.steps.map((s) => [s.nodeId, branchOf(s.output)]));
+    const rank = (e: FlowEdge) => (skipped.has(e.target) || (e.sourceHandle && branches.has(e.source) && e.sourceHandle !== String(branches.get(e.source))) ? 0 : 1);
+    return run ? edges.toSorted((a, b) => rank(a) - rank(b)) : edges;
+  }, [edges, run]);
   const { screenToFlowPosition } = useReactFlow();
   const { changeNodes, changeEdges, remember, connect, add } = store.getState();
   const problemWith = (c: { source: string; target: string; sourceHandle?: string | null | undefined }) => connectionProblem(definition, c.source, c.target, c.sourceHandle ?? undefined);
@@ -116,7 +134,7 @@ export function Canvas() {
 
   return (
     <ReactFlow<FlowNode, FlowEdge>
-      nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} nodeOrigin={[0.5, 0.5]}
+      nodes={nodes} edges={layered} nodeTypes={nodeTypes} edgeTypes={edgeTypes} nodeOrigin={[0.5, 0.5]}
       onNodesChange={changeNodes} onEdgesChange={changeEdges}
       onNodeDragStart={() => remember()}
       onBeforeDelete={async (items) => { if (items.nodes.length + items.edges.length) remember(); return true; }}

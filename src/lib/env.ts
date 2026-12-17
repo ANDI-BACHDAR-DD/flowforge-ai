@@ -10,6 +10,16 @@ const schema = z.object({
   ENCRYPTION_MASTER_KEY: z.base64().refine((s) => Buffer.from(s, "base64").length === 32, "must be 32 bytes in base64"),
   APP_URL: optional,
   DEMO_PASSWORD: optional,
+  // Without QStash a run still happens, but after the response in the same function, and it does not survive a crash.
+  QSTASH_TOKEN: optional,
+  QSTASH_URL: optional,
+  QSTASH_CURRENT_SIGNING_KEY: optional,
+  QSTASH_NEXT_SIGNING_KEY: optional,
+  GEMINI_API_KEY: optional,
+  // Tried from left to right, so a retired or busy model does not take the feature down.
+  AI_MODEL: z.string().default("gemini-3.5-flash-lite,gemini-3.5-flash").transform((s) => s.split(",").map((m) => m.trim()).filter(Boolean)),
+  RESEND_API_KEY: optional,
+  EMAIL_FROM: optional,
 });
 
 export type Env = z.infer<typeof schema>;
@@ -18,7 +28,9 @@ let cached: Env | undefined;
 /** Read on first use, not at import, so `next build` needs no secrets. */
 export function env(): Env {
   if (cached) return cached;
-  const result = schema.safeParse(process.env);
+  // Values copied from a .env example often arrive with their quotes.
+  const unquoted = Object.fromEntries(Object.entries(process.env).map(([key, value]) => [key, value?.trim().replace(/^(["'])(.*)\1$/s, "$2")]));
+  const result = schema.safeParse(unquoted);
   if (!result.success) {
     throw new Error(`Missing or invalid environment variables: ${result.error.issues.map((i) => i.path.join(".")).join(", ")}`);
   }

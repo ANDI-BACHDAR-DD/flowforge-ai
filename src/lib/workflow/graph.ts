@@ -47,6 +47,23 @@ function walk(start: string, next: (id: string) => string[]): Set<string> {
 export const ancestors = ({ edges }: Graph, id: string) => walk(id, (n) => edges.filter((e) => e.target === n).map((e) => e.source));
 export const descendants = ({ edges }: Graph, id: string) => walk(id, (n) => edges.filter((e) => e.source === n).map((e) => e.target));
 
+/** An order in which every step comes after all the steps that lead to it (Kahn's algorithm). */
+export function topologicalOrder({ nodes, edges }: Graph): string[] {
+  const waiting = new Map(nodes.map((n) => [n.id, edges.filter((e) => e.target === n.id).length]));
+  const ready = nodes.filter((n) => waiting.get(n.id) === 0).map((n) => n.id);
+  // `ready` grows while it is read: finishing a step may free the next one.
+  for (const id of ready) {
+    for (const e of edges) {
+      if (e.source !== id) continue;
+      const left = waiting.get(e.target)! - 1;
+      waiting.set(e.target, left);
+      if (left === 0) ready.push(e.target);
+    }
+  }
+  if (ready.length !== nodes.length) throw new Error("The graph has a cycle");
+  return ready;
+}
+
 /** Distance of each node from the start, counted along the longest route. */
 export function depths({ nodes, edges }: Graph): Map<string, number> {
   const depth = new Map(nodes.map((n) => [n.id, 0]));

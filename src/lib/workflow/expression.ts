@@ -1,3 +1,4 @@
+import type { Json } from "@/lib/db/schema";
 import { parseReference, type Reference } from "./template";
 
 // A small language for conditions, parsed by hand. There is no eval and no way to call a function, so the
@@ -98,4 +99,37 @@ export function parseExpression(source: string): Expression {
   const result = or();
   if (at < tokens.length) throw new ExpressionError(`"${tokens[at]!.text}" tidak pada tempatnya. Sambungkan dengan && atau ||.`);
   return result;
+}
+
+/** Missing data counts as empty, so {{order.output.body.email}} != '' is false when there is no email at all. */
+const isEmpty = (v: Json) => v === null || v === "";
+const isNumeric = (v: Json): v is number | string => typeof v === "number" || (typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)));
+
+function equal(a: Json, b: Json): boolean {
+  if (isEmpty(a) || isEmpty(b)) return isEmpty(a) && isEmpty(b);
+  // Forms send numbers as text, so '5' and 5 are the same here. Two texts are compared as text.
+  if (typeof a !== typeof b && isNumeric(a) && isNumeric(b)) return Number(a) === Number(b);
+  if (typeof a === "object" || typeof b === "object") return JSON.stringify(a) === JSON.stringify(b);
+  return typeof a === typeof b ? a === b : String(a) === String(b);
+}
+
+function compare(operator: Comparison, a: Json, b: Json): boolean {
+  if (operator === "==") return equal(a, b);
+  if (operator === "!=") return !equal(a, b);
+  if (operator === "contains") return Array.isArray(a) ? a.some((item) => equal(item, b)) : !isEmpty(a) && !isEmpty(b) && typeof a !== "object" && String(a).includes(String(b));
+  const [x, y] = isNumeric(a) && isNumeric(b) ? [Number(a), Number(b)] : [a, b];
+  if (!((typeof x === "number" && typeof y === "number") || (typeof x === "string" && typeof y === "string" && x && y))) return false;
+  return operator === ">" ? x > y : operator === ">=" ? x >= y : operator === "<" ? x < y : x <= y;
+}
+
+/** Works out a parsed condition. `lookup` turns a reference into data, or null when there is none. */
+export function evaluate(expression: Expression, lookup: (reference: Reference) => Json): boolean {
+  const valueOf = (e: Expression): Json => (e.kind === "value" ? e.value : e.kind === "reference" ? lookup(e.reference) : evaluate(e, lookup));
+  switch (expression.kind) {
+    case "not": return !evaluate(expression.of, lookup);
+    case "and": return evaluate(expression.left, lookup) && evaluate(expression.right, lookup);
+    case "or": return evaluate(expression.left, lookup) || evaluate(expression.right, lookup);
+    case "compare": return compare(expression.operator, valueOf(expression.left), valueOf(expression.right));
+    default: return Boolean(valueOf(expression));
+  }
 }

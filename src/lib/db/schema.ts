@@ -63,6 +63,7 @@ export const workflows = flowforge.table("workflows", {
   qstashScheduleId: text("qstash_schedule_id"),
   isActive: boolean("is_active").notNull().default(false),
   definition: jsonb("definition").$type<WorkflowDefinition>().notNull(),
+  listeningUntil: at("listening_until"),
   createdAt: createdAt(),
   updatedAt: at("updated_at").notNull().defaultNow(),
 });
@@ -80,6 +81,7 @@ export const runs = flowforge.table("execution_runs", {
   createdAt: createdAt(),
   startedAt: at("started_at"),
   completedAt: at("completed_at"),
+  leaseUntil: at("lease_until"),
 });
 
 export const steps = flowforge.table("execution_steps", {

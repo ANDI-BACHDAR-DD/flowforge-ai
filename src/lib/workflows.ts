@@ -2,7 +2,8 @@ import { and, count, desc, eq, isNotNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { asUser } from "./db/client";
 import { runs, secrets, steps, workflows, type Json } from "./db/schema";
-import { demoWorkflows } from "./demo/data";
+import { at, demoWorkflows } from "./demo/data";
+import { appUrl } from "./env";
 import { AppError, notFound } from "./errors";
 import { cronWithZone } from "./workflow/cron";
 import { definitionSchema, type WorkflowDefinition } from "./workflow/definition";
@@ -49,7 +50,7 @@ export const createWorkflow = (userId: string, workspaceId: string, example: str
     const [total] = await tx.select({ n: count() }).from(workflows).where(eq(workflows.workspaceId, workspaceId));
     if (total!.n >= MAX_WORKFLOWS) throw new AppError(409, "LIMIT", `Satu ruang kerja menampung paling banyak ${MAX_WORKFLOWS} workflow.`);
     const source = demoWorkflows.find((w) => w.name === example);
-    const definition: WorkflowDefinition = source?.definition ?? { nodes: [newNode("WEBHOOK_TRIGGER", { x: 0, y: 0 }, [])], edges: [] };
+    const definition: WorkflowDefinition = (source && at(appUrl(), source.definition)) ?? { nodes: [newNode("WEBHOOK_TRIGGER", { x: 0, y: 0 }, [])], edges: [] };
     const [created] = await tx.insert(workflows).values({
       workspaceId, name: source?.name ?? "Workflow baru", description: source?.description ?? "", definition,
       cronExpression: cronOf(definition), webhookToken: newWebhookToken(),
@@ -79,6 +80,22 @@ export const saveWorkflow = (userId: string, workspaceId: string, id: string, in
     throw current
       ? new AppError(409, "CONFLICT", "Workflow ini baru saja disimpan dari tab atau orang lain.")
       : notFound("Workflow");
+  });
+
+/** The saved graph, for a test run. */
+export const getDefinition = (userId: string, workspaceId: string, id: string) =>
+  asUser(userId, async (tx) => {
+    const [row] = await tx.select({ definition: workflows.definition }).from(workflows).where(owned(workspaceId, id));
+    if (!row) throw notFound("Workflow");
+    return row.definition;
+  });
+
+/** Opens the webhook for one test event, also while the workflow is inactive. */
+export const listenForTest = (userId: string, workspaceId: string, id: string) =>
+  asUser(userId, async (tx) => {
+    const rows = await tx.update(workflows).set({ listeningUntil: sql`now() + interval '5 minutes'` }).where(owned(workspaceId, id)).returning({ id: workflows.id, now: sql<string>`now()` });
+    if (!rows[0]) throw notFound("Workflow");
+    return rows[0].now;
   });
 
 export const deleteWorkflow = (userId: string, workspaceId: string, id: string) =>

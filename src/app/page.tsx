@@ -36,7 +36,7 @@ export default function HomePage() {
             <p className="mt-5 max-w-2xl text-xl text-muted">FlowForge menyambungkan webhook, AI, cabang logika, dan email menjadi satu alur kerja yang setiap langkahnya bisa diperiksa.</p>
             <div className="mt-7 flex flex-wrap items-center gap-x-5 gap-y-3">
               <DemoButton size="lg" />
-              <p className="max-w-sm text-muted">Proyek ini dibangun bertahap. Editor visual, kredensial, dan riwayat demo sudah bisa dicoba. Mesin eksekusinya menyusul.</p>
+              <p className="max-w-sm text-muted">Proyek ini dibangun bertahap. Editor, webhook, AI, dan uji langsung sudah bisa dicoba. Jadwal otomatis dan jalankan ulang menyusul.</p>
             </div>
             <div className="mt-12"><LandingDemo {...landingExample} /></div>
           </div>

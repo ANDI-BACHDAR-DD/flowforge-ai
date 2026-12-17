@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { decryptSecret } from "@/lib/crypto";
 import { asServer, pgCode } from "@/lib/db/client";
 import { runs, secrets, workflows } from "@/lib/db/schema";
-import { demoSecrets, demoWorkflows } from "@/lib/demo/data";
+import { at, demoSecrets, demoWorkflows } from "@/lib/demo/data";
 import { DEMO_SLUG, resetDemo } from "@/lib/demo/reset";
 import { listWorkflows } from "@/lib/queries";
 import { addSecret, listSecrets } from "@/lib/secrets";
@@ -94,7 +94,7 @@ describe("demo workspace", () => {
     expect((await listSecrets(user, workspaceId)).map((s) => s.keyName)).toEqual(Object.keys(demoSecrets).toSorted());
     expect(await tokens()).toEqual(before);
     const rows = await asServer((tx) => tx.select().from(secrets).where(eq(secrets.workspaceId, workspaceId)));
-    for (const s of rows) expect(decryptSecret(s.encryptedValue, s)).toBe(demoSecrets[s.keyName as keyof typeof demoSecrets]);
+    for (const s of rows) expect(decryptSecret(s.encryptedValue, s)).toBe(at("https://flowforge.test", demoSecrets)[s.keyName as keyof typeof demoSecrets]);
     const [total] = await asServer((tx) => tx.select({ n: count() }).from(runs).where(eq(runs.workspaceId, workspaceId)));
     expect(total!.n).toBe(demoWorkflows.reduce((n, w) => n + w.runs(Date.now()).length, 0));
   });

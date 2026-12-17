@@ -15,10 +15,14 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@ai-sdk/google": "^4.0.143",
     "@fontsource-variable/archivo": "^5.3.1",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.120.1",
+    "@tanstack/react-query": "^5.108.7",
+    "@upstash/qstash": "^2.13.0",
     "@xyflow/react": "^13.1.0",
+    "ai": "^7.1.10",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "drizzle-orm": "^0.45.4",

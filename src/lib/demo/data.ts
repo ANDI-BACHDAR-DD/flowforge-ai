@@ -1,5 +1,6 @@
 import type { Json, RunTrigger, StepStatus } from "@/lib/db/schema";
 import type { WorkflowDefinition } from "@/lib/workflow/definition";
+import { branchOf } from "@/lib/workflow/trace";
 
 // Fictional people, companies and news. Addresses use example.com, so nothing real can ever be contacted.
 
@@ -15,8 +16,11 @@ export type DemoRun = {
 };
 export type DemoWorkflow = { name: string; description: string; cron?: string; definition: WorkflowDefinition; runs: (now: number) => DemoRun[] };
 
+// The services live in this app, under /api/demo. The address is filled in by `at` below.
+const HOST = "https://example.com";
+
 export const demoSecrets = {
-  SLACK_WEBHOOK_URL: "https://example.com/hooks/demo-channel",
+  SLACK_WEBHOOK_URL: `${HOST}/api/demo/slack`,
   CRM_API_TOKEN: "demo-crm-token-not-a-real-credential",
   SALES_EMAIL: "sales@example.com",
 };
@@ -54,9 +58,9 @@ function leadRun(lead: Lead, outcome: "ok" | "slack-down" | "ai-busy" = "ok"): P
     ok("is_hot", 2, { condition: `'${category}' == 'HOT'` }, { result: hot }),
   ];
   if (!hot) {
-    return { payload, steps: [...steps, ok("welcome_email", 412, { to: email, subject: `Halo ${name}, terima kasih sudah menghubungi kami`, body: "Ini panduan singkat untuk mulai mencoba." }, { accepted: [email] }), ...skipped("slack", "sales_email")] };
+    return { payload, steps: [...steps, ok("welcome_email", 412, { to: email, subject: `Halo ${name}, terima kasih sudah menghubungi kami`, body: "Ini panduan singkat untuk mulai mencoba." }, { accepted: [email], simulated: true }), ...skipped("slack", "sales_email")] };
   }
-  const slack = { method: "POST", url: "https://example.com/hooks/***", headers: { "Content-Type": "application/json" }, body: { text: `Prospek panas: ${name}, ${company}. ${summary}` } };
+  const slack = { method: "POST", url: "***", headers: { "Content-Type": "application/json" }, body: { text: `Prospek panas: ${name}, ${company}. ${summary}` } };
   if (outcome === "slack-down") {
     const error = "Slack membalas 503 (layanan tidak tersedia) setelah 3 percobaan.";
     return { payload, error, steps: [...steps, failed("slack", 7236, slack, error), ...skipped("sales_email", "welcome_email")] };
@@ -65,8 +69,8 @@ function leadRun(lead: Lead, outcome: "ok" | "slack-down" | "ai-busy" = "ok"): P
     payload,
     steps: [
       ...steps,
-      ok("slack", 286, slack, { status: 200, body: "ok" }),
-      ok("sales_email", 431, { to: "sales@example.com", subject: `Hubungi ${name} hari ini`, body: summary }, { accepted: ["sales@example.com"] }),
+      ok("slack", 286, slack, { status: 200, body: { ok: true, channel: "#prospek" } }),
+      ok("sales_email", 431, { to: "***", subject: `Hubungi ${name} hari ini`, body: summary }, { accepted: ["***"], simulated: true }),
       ...skipped("welcome_email"),
     ],
   };
@@ -124,9 +128,9 @@ const headlines = [
 function digestRun(day: number, down = false): Pick<DemoRun, "payload" | "steps" | "error"> {
   const payload = { scheduled: "0 8 * * *", timezone: "Asia/Jakarta" };
   const trigger = ok("every_morning", 2, payload, payload);
-  const request = { method: "GET", url: "https://example.com/api/tech-news?limit=3", headers: {} };
+  const request = { method: "GET", url: `${HOST}/api/demo/tech-news?limit=3`, headers: {} };
   if (down) {
-    const error = "Tidak ada balasan dari example.com dalam 10 detik setelah 3 percobaan.";
+    const error = "Tidak ada balasan dari layanan berita dalam 10 detik setelah 3 percobaan.";
     return { payload, error, steps: [trigger, failed("fetch_news", 33_050, request, error), ...skipped("digest", "send_digest")] };
   }
   const titles = headlines[day % headlines.length]!;
@@ -137,7 +141,7 @@ function digestRun(day: number, down = false): Pick<DemoRun, "payload" | "steps"
       trigger,
       ok("fetch_news", 540 + day * 23, request, { status: 200, body: { items: titles.map((title) => ({ title })) } }),
       ok("digest", 1630 + day * 41, { system: "Tulis ringkasan singkat dalam Bahasa Indonesia.", prompt: `Ringkas berita ini: ${titles.join(" | ")}` }, { text: digest }),
-      ok("send_digest", 398, { to: "sales@example.com", subject: "Kabar teknologi pagi ini", body: digest }, { accepted: ["sales@example.com"] }),
+      ok("send_digest", 398, { to: "***", subject: "Kabar teknologi pagi ini", body: digest }, { accepted: ["***"], simulated: true }),
     ],
   };
 }
@@ -149,7 +153,7 @@ const newsDigest: DemoWorkflow = {
   definition: {
     nodes: [
       { id: "every_morning", type: "CRON_TRIGGER", position: { x: 0, y: 0 }, data: { label: "Setiap hari 08.00", cron: "0 8 * * *", timezone: "Asia/Jakarta" } },
-      { id: "fetch_news", type: "HTTP_REQUEST", position: { x: 220, y: 0 }, data: { label: "Ambil berita", method: "GET", url: "https://example.com/api/tech-news?limit=3", headers: [], body: "" } },
+      { id: "fetch_news", type: "HTTP_REQUEST", position: { x: 220, y: 0 }, data: { label: "Ambil berita", method: "GET", url: `${HOST}/api/demo/tech-news?limit=3`, headers: [], body: "" } },
       { id: "digest", type: "AI_TRANSFORM", position: { x: 440, y: 0 }, data: { label: "Ringkas berita", output: "text", fields: "", system: "Tulis ringkasan singkat dalam Bahasa Indonesia.", prompt: "Ringkas berita ini: {{fetch_news.output.body.items}}" } },
       { id: "send_digest", type: "SEND_EMAIL", position: { x: 660, y: 0 }, data: { label: "Kirim ringkasan", to: "{{secrets.SALES_EMAIL}}", subject: "Kabar teknologi pagi ini", body: "{{digest.output.text}}" } },
     ],
@@ -179,15 +183,15 @@ function orderRun(order: Order, crmDown = false): Pick<DemoRun, "payload" | "ste
   else steps.push(...skipped("amount_ok"));
 
   if (hasEmail && amountOk) {
-    const request = { method: "POST", url: "https://example.com/api/orders", headers: { Authorization: "Bearer ***" }, body: order };
+    const request = { method: "POST", url: `${HOST}/api/demo/orders`, headers: { Authorization: "Bearer ***" }, body: order };
     if (crmDown) {
       const error = "CRM membalas 503 (layanan tidak tersedia) setelah 3 percobaan.";
       return { payload, error, steps: [...steps, failed("save_crm", 7305, request, error), ...skipped("report")] };
     }
-    return { payload, steps: [...steps, ok("save_crm", 224, request, { status: 201, body: { saved: true } }), ...skipped("report")] };
+    return { payload, steps: [...steps, ok("save_crm", 224, request, { status: 201, body: { saved: true, order_id: order.order_id } }), ...skipped("report")] };
   }
-  const report = { to: "sales@example.com", subject: `Pesanan ${order.order_id} perlu diperiksa`, body: "Email kosong atau jumlah pesanan tidak wajar." };
-  return { payload, steps: [...steps, ok("report", 377, report, { accepted: ["sales@example.com"] }), ...skipped("save_crm")] };
+  const report = { to: "***", subject: `Pesanan ${order.order_id} perlu diperiksa`, body: "Email kosong atau jumlah pesanan tidak wajar." };
+  return { payload, steps: [...steps, ok("report", 377, report, { accepted: ["***"], simulated: true }), ...skipped("save_crm")] };
 }
 
 const orderValidator: DemoWorkflow = {
@@ -199,7 +203,7 @@ const orderValidator: DemoWorkflow = {
       { id: "has_email", type: "IF_ELSE", position: { x: 220, y: 0 }, data: { label: "Ada email?", condition: "{{order.output.body.email}} != ''" } },
       { id: "amount_ok", type: "IF_ELSE", position: { x: 440, y: 0 }, data: { label: "Jumlah wajar?", condition: "{{order.output.body.amount}} > 0" } },
       { id: "save_crm", type: "HTTP_REQUEST", position: { x: 660, y: 0 }, data: {
-        label: "Simpan ke CRM", method: "POST", url: "https://example.com/api/orders",
+        label: "Simpan ke CRM", method: "POST", url: `${HOST}/api/demo/orders`,
         headers: [{ name: "Authorization", value: "Bearer {{secrets.CRM_API_TOKEN}}" }], body: "{{order.output.body}}",
       } },
       { id: "report", type: "SEND_EMAIL", position: { x: 660, y: 140 }, data: { label: "Laporkan data janggal", to: "{{secrets.SALES_EMAIL}}", subject: "Pesanan {{order.output.body.order_id}} perlu diperiksa", body: "Email kosong atau jumlah pesanan tidak wajar." } },
@@ -231,6 +235,9 @@ const orderValidator: DemoWorkflow = {
 
 export const demoWorkflows: DemoWorkflow[] = [leadQualifier, newsDigest, orderValidator];
 
+/** Any part of the demo data with its addresses pointing at this deployment. */
+export const at = <T>(origin: string, data: T): T => JSON.parse(JSON.stringify(data).replaceAll(HOST, origin)) as T;
+
 /** The two example messages on the landing page, run through the same data as the demo workspace. */
 export const landingExample = {
   definition: leadQualifier.definition,
@@ -239,7 +246,3 @@ export const landingExample = {
     steps: leadRun(lead).steps.map(({ nodeId, status, output }) => ({ nodeId, status, branch: branchOf(output) })),
   })),
 };
-
-function branchOf(output: Json | undefined): boolean | null {
-  return output && typeof output === "object" && !Array.isArray(output) && typeof output.result === "boolean" ? output.result : null;
-}

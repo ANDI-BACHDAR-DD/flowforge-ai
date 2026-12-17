@@ -7,6 +7,17 @@ export const icons: Record<NodeType, LucideIcon> = {
   WEBHOOK_TRIGGER: Webhook, CRON_TRIGGER: Clock, HTTP_REQUEST: Globe, AI_TRANSFORM: Sparkles, IF_ELSE: Split, SEND_EMAIL: Mail,
 };
 
+/** One meaning per colour, everywhere a run is drawn. */
+export const colors = { idle: "#14233c", SUCCESS: "#15713f", FAILED: "#bd271e", SKIPPED: "#bcc8d6" };
+
+/** A tick or a cross, so the result never depends on colour alone. */
+export const StatusBadge = ({ status, above }: { status: "SUCCESS" | "FAILED"; above?: boolean }) => (
+  <g transform={above ? "translate(0 -27)" : "translate(19 -19)"}>
+    <circle r={9} fill="#ffffff" stroke={colors[status]} strokeWidth={2} />
+    <path d={status === "SUCCESS" ? "M-4 0.5l3 3 5-6" : "M-3-3l6 6M3-3l-6 6"} fill="none" stroke={colors[status]} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" />
+  </g>
+);
+
 /** Circle for triggers, diamond for a decision, square for an action. Drawn around 0,0. */
 export function Plate({ type, ...props }: { type: NodeType } & SVGProps<SVGElement>) {
   const shape = props as SVGProps<SVGRectElement & SVGCircleElement>;

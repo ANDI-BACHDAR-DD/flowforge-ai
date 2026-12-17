@@ -1,7 +1,7 @@
-import { and, asc, count, eq } from "drizzle-orm";
+import { and, asc, count, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
-import { encryptSecret } from "./crypto";
-import { asUser, pgCode } from "./db/client";
+import { decryptSecret, encryptSecret } from "./crypto";
+import { asServer, asUser, pgCode } from "./db/client";
 import { secrets } from "./db/schema";
 import { AppError, notFound } from "./errors";
 
@@ -45,3 +45,10 @@ export const deleteSecret = (userId: string, workspaceId: string, id: string) =>
     const gone = await tx.delete(secrets).where(and(eq(secrets.id, id), eq(secrets.workspaceId, workspaceId))).returning({ id: secrets.id });
     if (!gone.length) throw notFound("Kredensial");
   });
+
+/** For the engine only: decrypts the secrets one workflow refers to, and no others. */
+export async function readSecrets(workspaceId: string, names: string[]): Promise<Map<string, string>> {
+  if (!names.length) return new Map();
+  const rows = await asServer((tx) => tx.select().from(secrets).where(and(eq(secrets.workspaceId, workspaceId), inArray(secrets.keyName, names))));
+  return new Map(rows.map((row) => [row.keyName, decryptSecret(row.encryptedValue, row)]));
+}

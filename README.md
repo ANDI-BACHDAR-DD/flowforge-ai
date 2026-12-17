@@ -6,10 +6,51 @@ A visual workflow automation app: connect a webhook or a schedule to AI, if/else
 | --- | --- | --- |
 | 1 | Auth, workspaces, encrypted credentials, row-level security, demo data | Done |
 | 2 | Visual editor, variable autocomplete, graph validation | Done |
-| 3 | Execution engine, webhook endpoint, queue worker | Next |
-| 4 | Run inspector, replay, cron schedules, CI | Planned |
+| 3 | Execution engine, webhook endpoint, queue worker, test runs | Done |
+| 4 | Run inspector, replay, cron schedules, CI | Next |
 
-Built with Next.js 16, TypeScript (strict), Supabase (PostgreSQL and Auth), Drizzle ORM, React Flow 13, Zustand, Tailwind CSS and Vitest. The interface is in Indonesian.
+Built with Next.js 16, TypeScript (strict), Supabase (PostgreSQL and Auth), Drizzle ORM, Upstash QStash, the Vercel AI SDK with Gemini, Resend, React Flow 13, Zustand, Tailwind CSS and Vitest. The interface is in Indonesian.
+
+## How a run works
+
+```mermaid
+sequenceDiagram
+  participant S as Sender
+  participant W as Webhook
+  participant D as PostgreSQL
+  participant Q as QStash
+  participant E as Worker
+  S->>W: POST /api/webhooks/wh_…
+  W->>D: store run (PENDING) with a copy of the graph
+  W->>Q: queue { runId }
+  W-->>S: 202 { executionId }
+  Q->>E: signed message
+  E->>D: take the lease
+  loop every step, in topological order
+    E->>E: fill in templates, do the work
+    E->>D: store input, output, duration
+  end
+  E->>D: SUCCESS or FAILED, release the lease
+```
+
+- **A crash costs one step at most.** Every finished step is stored at once. The next delivery reads them back and carries on.
+- **Two deliveries, one run.** A worker takes a lease on the run in a single `UPDATE`. A second worker gets nothing and answers 503, so the queue tries again later.
+- **Long workflows do not hit the time limit.** After 45 seconds of work the run goes back to the queue and a fresh worker continues it.
+- **Retries only where they help.** Timeouts, 429 and 5xx are tried three times with growing, random pauses. A 404 fails at once. Each attempt sends the same `Idempotency-Key`.
+- **At least once, not exactly once.** If a worker dies between sending a request and storing the result, that one request is sent again. The key lets the receiver notice.
+
+## How outgoing requests are kept safe
+
+| Risk | What stops it |
+| --- | --- |
+| A workflow calls `169.254.169.254` or another internal address (SSRF) | The address is checked after DNS, on the connection that is really opened, and again on every redirect |
+| A redirect carries a token to another server | Custom headers are dropped when the origin changes |
+| Data from outside changes the target address | Values inside a URL are percent-encoded |
+| Data from outside breaks or extends a JSON body | Values are escaped according to where they stand |
+| Data from outside adds an email recipient | The address is checked again after templates are filled in |
+| A secret ends up in the log | Inputs are logged with `***`, and known secrets are removed from answers and error messages |
+| Workflows trigger each other for ever | Requests made by a workflow are marked, and the webhook refuses them |
+| The public demo is used to spam or attack | Demo emails are simulated, demo requests only reach the built-in demo services, and AI calls have a daily limit |
 
 ## How access works
 
@@ -58,6 +99,7 @@ TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/flowforge_test npm
 | `supabase/migrations` | Tables, access rules and sign-up trigger |
 | `src/lib/crypto.ts`, `src/lib/secrets.ts` | Encryption and the credentials vault |
 | `src/lib/workflow` | Shape of a workflow, graph algorithms, templates, conditions and checks |
+| `src/lib/engine` | The engine: queue, worker, templates, HTTP, AI and email steps |
 | `src/lib/workflows.ts` | Loading, saving and activating a workflow |
 | `src/components/editor` | The visual editor. `store.ts` holds its state and undo history |
 | `src/lib/demo` | Demo workflows and their run history |

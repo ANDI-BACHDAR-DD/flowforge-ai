@@ -14,6 +14,7 @@ import { Field, Input, Select } from "../ui/field";
 import { useInfo } from "./info";
 import { useEditor, type Branch } from "./store";
 import { TemplateField } from "./template-field";
+import { StepResult } from "./test-panel";
 
 type Edit<T extends WorkflowNode["type"]> = (field: string, data: Partial<NodeOf<T>["data"]>) => void;
 /** Looks up the message for one field. An empty field stays quiet until someone tries to activate. */
@@ -36,6 +37,8 @@ export function NodePanel({ node }: { node: WorkflowNode }) {
           <p className="text-sm text-muted">Nama di template: <code className="font-mono text-ink">{node.id}</code></p>
         </div>
       </header>
+
+      <StepResult nodeId={node.id} />
 
       <Field id="node-label" label="Nama langkah" error={errorOf("label", node.data.label)}>
         {(p) => <Input value={node.data.label} maxLength={60} onChange={(e) => edit("label", { label: e.target.value })} className="h-10" {...p} />}
@@ -107,7 +110,7 @@ function WebhookAddress() {
       <p className="font-medium">Alamat webhook</p>
       <p className="rounded-md bg-mist px-3 py-2 font-mono text-sm break-all select-all">{webhookUrl}</p>
       <Button variant="outline" size="sm" onClick={copy}>{copied ? <Check aria-hidden /> : <Copy aria-hidden />}{copied ? "Tersalin" : "Salin alamat"}</Button>
-      <p className="text-sm text-muted">Siapa pun yang tahu alamat ini bisa memicu workflow, jadi jangan dibagikan ke tempat umum. Alamatnya mulai menerima data setelah mesin eksekusi selesai dibuat.</p>
+      <p className="text-sm text-muted">Kirim JSON atau formulir ke alamat ini dengan POST. Siapa pun yang tahu alamatnya bisa memicu workflow, jadi jangan dibagikan ke tempat umum.</p>
     </div>
   );
 }
@@ -136,6 +139,7 @@ function ScheduleFields({ data, edit, errorOf }: { data: NodeOf<"CRON_TRIGGER">[
       <Field id="schedule-zone" label="Zona waktu">
         {(p) => <Select className="h-10" value={data.timezone} onChange={(e) => edit("timezone", { timezone: e.target.value })} {...p}>{Object.entries(timezones).map(([zone, name]) => <option key={zone} value={zone}>{name}</option>)}</Select>}
       </Field>
+      <p className="text-sm text-muted">Jadwal otomatis masih dikerjakan. Untuk sementara, jalankan workflow ini lewat tombol Uji.</p>
       {schedule.every !== "custom" && isValidCron(data.cron) && <p className="text-sm text-muted">Cron: <code className="font-mono text-ink">{data.cron}</code></p>}
     </>
   );

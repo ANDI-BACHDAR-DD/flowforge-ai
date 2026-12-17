@@ -72,3 +72,46 @@ File: `src/components/editor/store.ts`
 
 - `past` dan `future` berisi salinan graf. Kenapa `future` dikosongkan setiap ada perubahan baru?
 - Untuk apa `tag` di `remember`? Coba ketik satu kata di nama langkah, lalu tekan urungkan sekali.
+
+## Fase 3
+
+### 10. Kenapa ada antrean
+File: `src/app/api/webhooks/[webhookToken]/route.ts`, `src/lib/engine/queue.ts`
+
+Webhook hanya menyimpan data, menaruh pesan di antrean, lalu membalas 202.
+
+- Apa yang dialami pengirim kalau workflow langsung dijalankan sebelum membalas, padahal AI butuh 20 detik?
+- Bagaimana worker tahu pesannya benar-benar dari QStash? Petunjuk: `isFromQueue` memeriksa tanda tangan, isi, dan alamat.
+
+### 11. Aman diulang (idempoten)
+File: `executeRun` di `src/lib/engine/run.ts`, `test/engine.test.ts`
+
+- Dua worker menerima pesan yang sama bersamaan. Kenapa hanya satu yang bekerja? Petunjuk: baca bagian `where` di `update` pertama.
+- Server mati setelah langkah ketiga. Dari mana worker berikutnya tahu harus mulai dari langkah keempat?
+- Kenapa masa berlaku `LEASE` harus lebih panjang daripada `maxDuration`?
+- Kapan sebuah email bisa terkirim dua kali, dan apa gunanya `Idempotency-Key`?
+
+### 12. Urutan topologis
+File: `topologicalOrder` di `src/lib/workflow/graph.ts`
+
+- Jalankan algoritma Kahn di kertas untuk workflow "Webhook Data Validator".
+- Kenapa langkah "Laporkan data janggal" hanya berjalan sekali, padahal ada dua jalur ke sana?
+
+### 13. Percobaan ulang
+File: `withRetry` di `src/lib/engine/errors.ts`
+
+- Kenapa 503 dicoba lagi, tetapi 404 tidak?
+- Kenapa jedanya makin panjang, dan kenapa ditambah angka acak?
+
+### 14. SSRF
+File: `src/lib/engine/safe-fetch.ts`
+
+- Apa yang ada di `169.254.169.254` pada server cloud, dan kenapa berbahaya?
+- Kenapa memeriksa nama domain saja tidak cukup? Petunjuk: siapa pun bisa membuat domain yang mengarah ke `127.0.0.1`.
+- Kenapa setiap pengalihan harus diperiksa lagi?
+
+### 15. Mengisi template
+File: `src/lib/engine/render.ts`
+
+- Pelanggan menulis namanya `"}, "admin": true, "x": {"`. Apa yang terjadi di `renderJson`?
+- Kenapa hasil template tidak diproses sebagai template lagi? Petunjuk: bayangkan pelanggan menulis `{{secrets.CRM_API_TOKEN}}` di formulir.
