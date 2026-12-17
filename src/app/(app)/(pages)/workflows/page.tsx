@@ -22,13 +22,16 @@ export default async function WorkflowsPage() {
           <div className="mt-6 space-y-5">{workflows.map((w) => <WorkflowRow key={w.id} workflow={w} />)}</div>
         </>
       ) : (
-        <>
-          <div className="panel-tiles mt-6 rounded-lg border px-6 py-12">
-            <h2 className="text-xl font-semibold">Belum ada workflow di {workspace.name}</h2>
-            <p className="mt-1 mb-5 max-w-xl text-muted">Mulai dari kanvas kosong, atau salin salah satu contoh di bawah lalu ubah sesuai kebutuhanmu.</p>
-            <NewWorkflow>Mulai dari kosong</NewWorkflow>
-          </div>
-          <h2 className="mt-8 text-xl font-semibold">Contoh yang bisa disalin</h2>
+        <div className="panel-tiles mt-6 rounded-lg border px-6 py-12">
+          <h2 className="text-xl font-semibold">Belum ada workflow di {workspace.name}</h2>
+          <p className="mt-1 mb-5 max-w-xl text-muted">Mulai dari kanvas kosong, atau salin salah satu contoh di bawah lalu ubah sesuai kebutuhanmu.</p>
+          <NewWorkflow>Mulai dari kosong</NewWorkflow>
+        </div>
+      )}
+      {/* The demo workspace already consists of these three. */}
+      {!workspace.isDemo && (
+        <section className="mt-8">
+          <h2 className="text-xl font-semibold">Contoh yang bisa disalin</h2>
           <ul className="mt-3 divide-y rounded-lg bg-paper px-5 sm:px-6">
             {demoWorkflows.map((w) => (
               <li key={w.name} className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3 py-4">
@@ -37,7 +40,7 @@ export default async function WorkflowsPage() {
               </li>
             ))}
           </ul>
-        </>
+        </section>
       )}
     </>
   );

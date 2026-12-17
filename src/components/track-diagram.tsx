@@ -32,7 +32,7 @@ function Plan({ definition, steps, vertical, selected, onSelect }: Props & { ver
   const ys = nodes.map((n) => n.at.y);
   const pad = vertical ? { left: 46, right: 122, top: 34, bottom: 30 } : { left: 72, right: 72, top: 36, bottom: 56 };
   // The ring around a chosen step needs a little more room than the step itself.
-  const ring = onSelect ? 6 : 0;
+  const ring = !onSelect ? 0 : vertical ? 3 : 6;
   const left = Math.min(...xs) - pad.left;
   const top = Math.min(...ys) - pad.top;
   const width = Math.max(...xs) + pad.right - left;
@@ -71,7 +71,7 @@ function Plan({ definition, steps, vertical, selected, onSelect }: Props & { ver
         return (
           <g key={node.id} transform={`translate(${node.at.x} ${node.at.y})`} {...button}>
             <title>{title}</title>
-            {onSelect && <circle r={32} fill="none" stroke="#14233c" strokeWidth={node.id === selected ? 3 : 2} className={node.id === selected ? "group-focus-visible:stroke-[5]" : "opacity-0 group-hover:opacity-40 group-focus-visible:opacity-100"} />}
+            {onSelect && <circle r={vertical ? 30 : 32} fill="none" stroke="#14233c" strokeWidth={node.id === selected ? 3 : 2} className={node.id === selected ? "group-focus-visible:stroke-[5]" : "opacity-0 group-hover:opacity-40 group-focus-visible:opacity-100"} />}
             <Plate type={node.type} fill={off ? "#ffffff" : color} stroke={color} strokeWidth={3} className="transition-[fill,stroke] duration-200" style={{ transitionDelay: delay(node.id) }} />
             <Icon x={-11} y={-11} width={22} height={22} color={off ? "#7f8ca1" : "#ffffff"} aria-hidden />
             {(status === "SUCCESS" || status === "FAILED") && <StatusBadge status={status} />}
