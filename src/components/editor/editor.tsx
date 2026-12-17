@@ -24,7 +24,7 @@ import { useTestRun, type Test } from "./use-test-run";
 
 export type EditorWorkflow = {
   id: string; name: string; description: string; isActive: boolean; definition: WorkflowDefinition; version: string;
-  samples: Record<string, Json>; secretNames: string[]; webhookUrl: string;
+  samples: Record<string, Json>; secretNames: string[]; webhookUrl: string; isDemo: boolean;
 };
 
 export function WorkflowEditor({ workflow }: { workflow: EditorWorkflow }) {
@@ -52,7 +52,7 @@ function Workspace({ workflow }: { workflow: EditorWorkflow }) {
   const description = useEditor((s) => s.description);
   const nodes = useEditor((s) => s.nodes);
   const edges = useEditor((s) => s.edges);
-  const { secretNames, webhookUrl } = workflow;
+  const { secretNames, webhookUrl, isDemo } = workflow;
 
   const definition = useMemo(() => toDefinition({ nodes, edges }), [nodes, edges]);
   const problems = useMemo(() => [...structureProblems(definition), ...setupProblems(definition, secretNames)], [definition, secretNames]);
@@ -151,7 +151,7 @@ function Workspace({ workflow }: { workflow: EditorWorkflow }) {
     };
   }, []);
 
-  const info: EditorInfo = { definition, problems, showEmpty, run: watched.run, samples, secretNames, webhookUrl, notify: (text) => setNotice(text ? { tone: "error", text } : null) };
+  const info: EditorInfo = { definition, problems, showEmpty, run: watched.run, samples, secretNames, webhookUrl, isDemo, notify: (text) => setNotice(text ? { tone: "error", text } : null) };
   const selected = definition.nodes.find((n) => nodes.some((f) => f.id === n.id && f.selected));
 
   return (

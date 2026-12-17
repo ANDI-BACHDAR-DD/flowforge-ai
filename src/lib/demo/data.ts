@@ -27,6 +27,8 @@ export const demoSecrets = {
 
 const HOUR = 3600_000;
 const DAY = 24 * HOUR;
+// Says what each column holds. Column names alone leave the model guessing where HOT belongs.
+const TASK = "Nilai pesan ini. Isi category dengan HOT kalau pengirim berniat membeli, selain itu COLD. Isi score dengan angka 0 sampai 100. Isi summary dengan satu kalimat.";
 const ok = (nodeId: string, ms: number, input: Json, output: Json): DemoStep => ({ nodeId, status: "SUCCESS", ms, input, output });
 const failed = (nodeId: string, ms: number, input: Json, error: string): DemoStep => ({ nodeId, status: "FAILED", ms, input, error });
 const skipped = (...nodeIds: string[]): DemoStep[] => nodeIds.map((nodeId) => ({ nodeId, status: "SKIPPED", ms: 0 }));
@@ -47,7 +49,7 @@ function leadRun(lead: Lead, outcome: "ok" | "slack-down" | "ai-busy" = "ok"): P
   const payload = { body: { name, email, company, message }, query: {} };
   const category = hot ? "HOT" : "COLD";
   const trigger = ok("form", 3, payload, payload);
-  const prompt = { system: "Kamu membantu tim penjualan menilai pesan masuk.", prompt: `Nilai pesan ini sebagai HOT atau COLD, lalu ringkas dalam satu kalimat. Pesan dari ${name} (${company}): ${message}` };
+  const prompt = { system: "Kamu membantu tim penjualan menilai pesan masuk.", prompt: `${TASK} Pesan dari ${name} (${company}): ${message}` };
   if (outcome === "ai-busy") {
     const error = "Layanan AI membalas 429 (terlalu banyak permintaan) setelah 3 percobaan.";
     return { payload, error, steps: [trigger, failed("qualify", 7412, prompt, error), ...skipped("is_hot", "slack", "sales_email", "welcome_email")] };
@@ -84,7 +86,7 @@ const leadQualifier: DemoWorkflow = {
       { id: "form", type: "WEBHOOK_TRIGGER", position: { x: 0, y: 110 }, data: { label: "Form kontak masuk" } },
       { id: "qualify", type: "AI_TRANSFORM", position: { x: 220, y: 110 }, data: {
         label: "Nilai prospek", output: "json", fields: "category, score, summary", system: "Kamu membantu tim penjualan menilai pesan masuk.",
-        prompt: "Nilai pesan ini sebagai HOT atau COLD, lalu ringkas dalam satu kalimat. Pesan dari {{form.output.body.name}} ({{form.output.body.company}}): {{form.output.body.message}}",
+        prompt: `${TASK} Pesan dari {{form.output.body.name}} ({{form.output.body.company}}): {{form.output.body.message}}`,
       } },
       { id: "is_hot", type: "IF_ELSE", position: { x: 440, y: 110 }, data: { label: "Prospek panas?", condition: "{{qualify.output.category}} == 'HOT'" } },
       { id: "slack", type: "HTTP_REQUEST", position: { x: 660, y: 0 }, data: {

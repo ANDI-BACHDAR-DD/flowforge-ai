@@ -15,6 +15,7 @@ export type EditorInfo = {
   samples: Record<string, Json>;
   secretNames: string[];
   webhookUrl: string;
+  isDemo: boolean;
   /** Shows a message above the canvas, or clears it. */
   notify: (message: string | null) => void;
 };

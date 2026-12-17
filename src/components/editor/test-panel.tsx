@@ -30,7 +30,7 @@ type Props = {
 
 /** Try the workflow with sample data, or with one real request, and watch it run on the canvas. */
 export function TestPanel({ test: { run, phase, error }, busy, onRun, onListen, onClose }: Props) {
-  const { definition, samples, webhookUrl } = useInfo();
+  const { definition, samples, webhookUrl, isDemo } = useInfo();
   const select = useEditor((s) => s.select);
   const trigger = definition.nodes.find((n) => n.type === "WEBHOOK_TRIGGER" || n.type === "CRON_TRIGGER");
   const isWebhook = trigger?.type === "WEBHOOK_TRIGGER";
@@ -47,7 +47,7 @@ export function TestPanel({ test: { run, phase, error }, busy, onRun, onListen, 
         <h2 className="text-lg font-semibold">Uji workflow</h2>
         <Button variant="ghost" size="sm" className="-mt-1 -mr-3" onClick={onClose}>Tutup</Button>
       </header>
-      <p className="text-sm text-muted">Workflow dijalankan sungguhan satu kali, termasuk mengirim email dan memanggil layanan lain. Perubahan yang belum disimpan akan disimpan dulu.</p>
+      <p className="text-sm text-muted">{isDemo ? "Workflow dijalankan sungguhan satu kali. Di ruang demo, email hanya disimulasikan." : "Workflow dijalankan sungguhan satu kali, termasuk mengirim email dan memanggil layanan lain."} Perubahan yang belum disimpan akan disimpan dulu.</p>
 
       {isWebhook && (
         <div className="space-y-1.5">

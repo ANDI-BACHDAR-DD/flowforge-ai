@@ -110,7 +110,16 @@ File: `src/lib/engine/safe-fetch.ts`
 - Kenapa memeriksa nama domain saja tidak cukup? Petunjuk: siapa pun bisa membuat domain yang mengarah ke `127.0.0.1`.
 - Kenapa setiap pengalihan harus diperiksa lagi?
 
-### 15. Mengisi template
+### 15. Jawaban AI yang bentuknya benar tetapi isinya salah
+File: `askAi` di `src/lib/engine/ai.ts`, `TASK` di `src/lib/demo/data.ts`
+
+Saat diuji dengan Gemini sungguhan, "HOT" ditaruh di `score`, bukan di `category`. Semua langkah berstatus berhasil, tetapi prospek panas masuk cabang "tidak".
+
+- Skema JSON menjamin apa, dan tidak menjamin apa?
+- Kenapa tes dengan AI tiruan tidak bisa menemukan kesalahan ini?
+- Bagaimana kamu mengetahuinya kalau terjadi pada pengguna? Petunjuk: lihat data keluar setiap langkah.
+
+### 16. Mengisi template
 File: `src/lib/engine/render.ts`
 
 - Pelanggan menulis namanya `"}, "admin": true, "x": {"`. Apa yang terjadi di `renderJson`?

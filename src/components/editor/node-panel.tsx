@@ -181,7 +181,7 @@ function AiFields({ data, edit, errorOf, suggestions }: { data: NodeOf<"AI_TRANS
       <TemplateField label="Perintah untuk AI" value={data.prompt} onChange={(prompt) => edit("prompt", { prompt })} error={errorOf("prompt", data.prompt)} suggestions={suggestions} rows={6} maxLength={20_000} placeholder="Ringkas pesan ini dalam satu kalimat: " />
       <Choices legend="Bentuk jawaban" name="ai-output" value={data.output} options={[["text", "Teks"], ["json", "Beberapa kolom"]]} onChange={(output) => edit("output", { output })} />
       {data.output === "json" && (
-        <Field id="ai-fields" label="Nama kolom" hint="Pisahkan dengan koma, misalnya kategori, skor. Langkah berikutnya bisa memakai tiap kolom." error={errorOf("fields", data.fields)}>
+        <Field id="ai-fields" label="Nama kolom" hint="Pisahkan dengan koma, misalnya kategori, skor. Jelaskan isi tiap kolom di perintah, misalnya: isi kategori dengan PANAS atau DINGIN." error={errorOf("fields", data.fields)}>
           {(p) => <Input className="h-10 font-mono text-sm" value={data.fields} maxLength={500} spellCheck={false} onChange={(e) => edit("fields", { fields: e.target.value })} {...p} />}
         </Field>
       )}

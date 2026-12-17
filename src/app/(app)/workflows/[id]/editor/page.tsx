@@ -20,7 +20,7 @@ export default async function EditorPage({ params }: PageProps<"/workflows/[id]/
   return (
     <WorkflowEditor
       key={workflow.id}
-      workflow={{ ...rest, definition: definitionSchema.parse(definition), secretNames: secrets.map((s) => s.keyName), webhookUrl: appUrl(`/api/webhooks/${webhookToken}`) }}
+      workflow={{ ...rest, definition: definitionSchema.parse(definition), isDemo: workspace.isDemo, secretNames: secrets.map((s) => s.keyName), webhookUrl: appUrl(`/api/webhooks/${webhookToken}`) }}
     />
   );
 }
