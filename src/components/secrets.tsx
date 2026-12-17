@@ -19,11 +19,17 @@ const ValueField = ({ id, error }: { id: string; error: string | undefined }) =>
 );
 
 export function NewSecretForm({ isDemo }: { isDemo: boolean }) {
-  const [state, action] = useActionState<FormState, FormData>(createSecretAction, {});
+  // Controlled, because React clears a form after its action and a rejected name should stay visible to correct.
+  const [name, setName] = useState("");
+  const [state, action] = useActionState<FormState, FormData>(async (previous, form) => {
+    const result = await createSecretAction(previous, form);
+    if (result.success) setName("");
+    return result;
+  }, {});
   return (
     <form action={action} className="space-y-4" noValidate>
       <Field id="keyName" label="Nama" hint={isDemo ? DEMO_HINT : "Contoh: DISCORD_WEBHOOK_URL"} error={state.fields?.keyName}>
-        {(p) => <Input autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={64} required className="font-mono uppercase placeholder:normal-case" {...p} />}
+        {(p) => <Input value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={64} required className="font-mono uppercase placeholder:normal-case" {...p} />}
       </Field>
       {!isDemo && <ValueField id="value" error={state.fields?.value} />}
       <FormMessage>{state.error}</FormMessage>
@@ -65,7 +71,7 @@ export function SecretItem({ secret, canEdit, isDemo }: { secret: SecretRow; can
   return (
     <li className="py-4">
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1 basis-60">
           <CopyName name={keyName} />
           <p className="mt-0.5 text-sm text-muted">
             {usedIn.length ? `Dipakai di ${usedIn.join(", ")}` : "Belum dipakai di workflow mana pun"}. Diperbarui {formatDate(updatedAt)}.
