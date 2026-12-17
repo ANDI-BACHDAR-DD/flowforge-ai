@@ -6,32 +6,23 @@ import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { attempt, type Context } from "@/lib/action";
 import { requireWorkspace, WORKSPACE_COOKIE } from "@/lib/auth";
 import { asServer, asUser } from "@/lib/db/client";
 import { workspaces } from "@/lib/db/schema";
 import { resetDemo } from "@/lib/demo/reset";
 import { AppError } from "@/lib/errors";
-import { toFailure } from "@/lib/http";
-import { log } from "@/lib/log";
 import { rateLimit } from "@/lib/rate-limit";
 import { APP_HOME } from "@/lib/safe-next";
 import { addSecret, deleteSecret, replaceSecret, secretName, secretValue } from "@/lib/secrets";
 import type { FormState } from "../auth/actions";
 
-type Context = Awaited<ReturnType<typeof requireWorkspace>>;
-
-/** Server actions are public endpoints. Each one checks the session, then works through row-level security. */
+/** Runs an action that belongs to a form: the message or the field errors end up next to the inputs. */
 async function run(name: string, work: (context: Context) => Promise<string | void>): Promise<FormState> {
-  const context = await requireWorkspace();
-  try {
-    const success = await work(context);
-    revalidatePath("/", "layout");
-    return success ? { success } : {};
-  } catch (error) {
-    const { status, body } = toFailure(error);
-    if (status >= 500) log("error", "action.failed", { action: name, error });
-    return body.error.fields ? { fields: body.error.fields } : { error: body.error.message };
-  }
+  const result = await attempt(name, work);
+  if (!result.ok) return result.fields ? { fields: result.fields } : { error: result.message };
+  revalidatePath("/", "layout");
+  return result.data ? { success: result.data } : {};
 }
 
 const cookieOptions = { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 365 } as const;

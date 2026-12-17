@@ -38,6 +38,19 @@
   background-size: 28px 28px;
 }
 
+/* The dots on the canvas where a connection starts or ends. */
+.react-flow__handle {
+  width: 16px; height: 16px; border: 3px solid var(--color-ink); background: var(--color-paper); border-radius: 50%;
+}
+.react-flow__handle::after { content: ""; position: absolute; inset: -11px; border-radius: 50%; }
+.react-flow__handle:hover, .react-flow__handle.connectingto, .react-flow__handle.connectingfrom { background: var(--color-brand); }
+.react-flow__controls { overflow: hidden; border: 1px solid var(--color-line); border-radius: 6px; background: var(--color-paper); }
+.react-flow__controls-button { display: grid; place-items: center; width: 34px; height: 34px; background: var(--color-paper); }
+.react-flow__controls-button:hover { background: var(--color-mist); }
+.react-flow__controls-button svg { width: 14px; height: 14px; fill: var(--color-ink); }
+.react-flow__minimap { overflow: hidden; border: 1px solid var(--color-line); border-radius: 6px; }
+.react-flow__node:focus-visible { outline-offset: 10px; border-radius: 6px; }
+
 /* Lights one stretch of track, in the direction of travel. */
 @utility track-lit {
   stroke-dasharray: 1;

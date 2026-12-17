@@ -12,7 +12,7 @@ export const metadata: Metadata = { robots: { index: false } };
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const { workspace, workspaces } = await requireWorkspace();
   return (
-    <div className="min-h-dvh">
+    <div className="flex min-h-dvh flex-col">
       <header className="on-ink bg-ink text-white">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 px-4 pt-3 sm:px-6 sm:pt-0">
           <Logo href="/workflows" />
@@ -31,7 +31,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           </div>
         </div>
       )}
-      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">{children}</main>
+      {children}
     </div>
   );
 }

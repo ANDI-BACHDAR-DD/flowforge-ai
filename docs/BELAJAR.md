@@ -34,3 +34,41 @@ File: `src/lib/demo/reset.ts`
 
 - Tiga orang membuka demo bersamaan. Kenapa data hanya dibuat sekali? Petunjuk: `for update`.
 - Kenapa pengunjung demo tidak boleh menyimpan kunci API sungguhan?
+
+## Fase 2
+
+### 5. Mencari putaran di graf
+File: `src/lib/workflow/graph.ts`, `test/workflow.test.ts`
+
+`findCycle` memakai depth-first search. Setiap langkah punya status: belum dikunjungi, `open` (masih di jalur yang sedang ditelusuri), atau `done`.
+
+- Kenapa bertemu langkah `open` berarti ada putaran, tetapi bertemu langkah `done` tidak? Petunjuk: gambar dua cabang yang bertemu lagi di satu langkah.
+- Berapa kali setiap langkah dikunjungi? Apa yang terjadi pada graf yang lebar kalau status `done` dihapus?
+- Coba gambar `a>b b>c c>d d>b` di kertas, lalu tulis isi `path` di setiap langkah.
+
+### 6. Pemeriksaan di browser dan di server
+File: `src/lib/workflow/validate.ts`, `src/lib/workflows.ts`
+
+- Editor sudah menolak putaran. Kenapa `saveWorkflow` memeriksanya lagi?
+- Kenapa workflow yang belum lengkap boleh disimpan, tetapi tidak boleh diaktifkan?
+
+### 7. Kondisi tanpa `eval`
+File: `src/lib/workflow/expression.ts`
+
+Teks dipecah menjadi token, lalu setiap fungsi membaca satu tingkat: `or`, `and`, `not`, `compare`, `value`.
+
+- Apa yang bisa dilakukan orang jahat kalau kondisi dijalankan dengan `eval()` di server?
+- Kenapa `&&` dibaca lebih dalam daripada `||`? Petunjuk: lihat siapa memanggil siapa.
+- Untuk apa `MAX_DEPTH`?
+
+### 8. Dua orang menyimpan bersamaan
+File: `saveWorkflow` di `src/lib/workflows.ts`
+
+- Apa fungsi `version` di bagian `where`? Teknik ini disebut optimistic locking.
+- Kenapa versinya dikirim sebagai teks, bukan `Date`? Petunjuk: PostgreSQL menyimpan mikrodetik.
+
+### 9. Urungkan dan ulangi
+File: `src/components/editor/store.ts`
+
+- `past` dan `future` berisi salinan graf. Kenapa `future` dikosongkan setiap ada perubahan baru?
+- Untuk apa `tag` di `remember`? Coba ketik satu kata di nama langkah, lalu tekan urungkan sekali.

@@ -9,6 +9,7 @@ import { listWorkflows } from "@/lib/queries";
 import { addSecret, listSecrets } from "@/lib/secrets";
 import { definitionSchema } from "@/lib/workflow/definition";
 import { usedSecrets } from "@/lib/workflow/nodes";
+import { getWorkflow, saveWorkflow } from "@/lib/workflows";
 import { edgeState } from "@/lib/workflow/trace";
 import { admin, signUp } from "./support/fixtures";
 
@@ -62,6 +63,22 @@ describe("demo workspace", () => {
     const replay = list[0]!.runs.find((r) => r.trigger === "REPLAY")!;
     expect(replay).toMatchObject({ status: "SUCCESS", steps: expect.arrayContaining([{ nodeId: "is_hot", status: "SUCCESS", branch: true }]) });
     expect(replay.durationMs).toBeGreaterThan(1000);
+  });
+
+  it("shows an old run on the graph it used, after the workflow is edited", async () => {
+    const before = (await listWorkflows(user, workspaceId))[1]!;
+    expect(before.runs.every((r) => r.oldDefinition === null)).toBe(true);
+    const { version, name, description, definition } = (await getWorkflow(user, workspaceId, before.id))!;
+    const changed = { ...definition, nodes: definition.nodes.map((n) => ({ ...n, position: { x: n.position.x, y: 50 } })) };
+    await saveWorkflow(user, workspaceId, before.id, { version, name, description, definition: changed, isActive: true });
+    expect((await listWorkflows(user, workspaceId))[1]!.runs[0]!.oldDefinition).toEqual(definition);
+  });
+
+  it("loads the latest output of each step for the suggestions", async () => {
+    const [lead] = await listWorkflows(user, workspaceId);
+    const { samples } = (await getWorkflow(user, workspaceId, lead!.id))!;
+    expect(samples.form).toMatchObject({ body: { name: "Mega Puspa" } });
+    expect(samples.is_hot).toEqual({ result: true });
   });
 
   it("links a replay to the failed run it repeats", async () => {

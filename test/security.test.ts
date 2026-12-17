@@ -6,7 +6,9 @@ import { members, runs, secrets, steps, workflows, workspaces } from "@/lib/db/s
 import { rateLimit } from "@/lib/rate-limit";
 import { safeNext } from "@/lib/safe-next";
 import { addSecret, deleteSecret, listSecrets, replaceSecret } from "@/lib/secrets";
-import { admin, createWorkflow, signUp } from "./support/fixtures";
+import { newNode } from "@/lib/workflow/nodes";
+import { createWorkflow, deleteWorkflow, getWorkflow, saveWorkflow } from "@/lib/workflows";
+import { admin, createWorkflow as seedWorkflow, signUp } from "./support/fixtures";
 
 const DENIED = "42501";
 const codeOf = (work: Promise<unknown>) => work.then(() => "no error", pgCode);
@@ -15,13 +17,13 @@ const createWorkspace = async (userId: string, name: string) =>
 
 let ani: Awaited<ReturnType<typeof signUp>>;
 let budi: Awaited<ReturnType<typeof signUp>>;
-let budiData: Awaited<ReturnType<typeof createWorkflow>>;
+let budiData: Awaited<ReturnType<typeof seedWorkflow>>;
 
 beforeAll(async () => {
   ani = await signUp("Ani Lestari");
   budi = await signUp("Budi");
-  await createWorkflow(ani.workspaceId);
-  budiData = await createWorkflow(budi.workspaceId);
+  await seedWorkflow(ani.workspaceId);
+  budiData = await seedWorkflow(budi.workspaceId);
 });
 
 describe("sign-up", () => {
@@ -137,4 +139,56 @@ it("blocks after the rate limit, separately for each visitor", async () => {
 it("only follows login redirects inside the app", () => {
   expect(safeNext("/secrets")).toBe("/secrets");
   for (const bad of ["https://evil.test", "//evil.test", "/workflows/../../x", "/login", "/secretsx", null]) expect(safeNext(bad)).toBe("/workflows");
+});
+
+describe("saving a workflow", () => {
+  const definition = (url = "https://example.com") => {
+    const hook = newNode("WEBHOOK_TRIGGER", { x: 0, y: 0 }, []);
+    const api = newNode("HTTP_REQUEST", { x: 220, y: 0 }, []);
+    if (api.type === "HTTP_REQUEST") api.data.url = url;
+    return { nodes: [hook, api], edges: [{ id: "e", source: hook.id, target: api.id }] };
+  };
+  const input = (version: string, changes: object = {}) => ({ name: "Pesanan", description: "", isActive: false, definition: definition(), version, ...changes });
+
+  it("stores changes and refuses to overwrite a newer version", async () => {
+    const id = await createWorkflow(ani.id, ani.workspaceId, null);
+    const first = (await getWorkflow(ani.id, ani.workspaceId, id))!;
+    expect(first.definition.nodes.map((n) => n.type)).toEqual(["WEBHOOK_TRIGGER"]);
+    const second = await saveWorkflow(ani.id, ani.workspaceId, id, input(first.version));
+    expect(second).not.toBe(first.version);
+    await expect(saveWorkflow(ani.id, ani.workspaceId, id, input(first.version, { name: "Lama" }))).rejects.toMatchObject({ code: "CONFLICT" });
+    expect((await getWorkflow(ani.id, ani.workspaceId, id))!.name).toBe("Pesanan");
+    await saveWorkflow(ani.id, ani.workspaceId, id, input(second, { isActive: true }));
+    expect((await getWorkflow(ani.id, ani.workspaceId, id))!.isActive).toBe(true);
+  });
+
+  it("checks the graph on the server, whatever the browser sends", async () => {
+    const id = await createWorkflow(ani.id, ani.workspaceId, null);
+    const { version } = (await getWorkflow(ani.id, ani.workspaceId, id))!;
+    const circle = definition();
+    const extra = newNode("SEND_EMAIL", { x: 0, y: 0 }, []);
+    circle.nodes.push(extra);
+    circle.edges.push({ id: "f", source: circle.nodes[1]!.id, target: extra.id }, { id: "g", source: extra.id, target: circle.nodes[1]!.id });
+    await expect(saveWorkflow(ani.id, ani.workspaceId, id, input(version, { definition: circle }))).rejects.toMatchObject({ code: "INVALID_GRAPH" });
+    await expect(saveWorkflow(ani.id, ani.workspaceId, id, input(version, { definition: definition(""), isActive: true }))).rejects.toMatchObject({ code: "INCOMPLETE" });
+    await saveWorkflow(ani.id, ani.workspaceId, id, input(version, { definition: definition("") }));
+  });
+
+  it("keeps the schedule column in step with the trigger", async () => {
+    const id = await createWorkflow(ani.id, ani.workspaceId, "Daily Tech News AI Digest");
+    const cron = async () => (await asServer((tx) => tx.select({ cron: workflows.cronExpression }).from(workflows).where(eq(workflows.id, id))))[0]!.cron;
+    expect(await cron()).toBe("CRON_TZ=Asia/Jakarta 0 8 * * *");
+    await saveWorkflow(ani.id, ani.workspaceId, id, input((await getWorkflow(ani.id, ani.workspaceId, id))!.version));
+    expect(await cron()).toBeNull();
+  });
+
+  it("is closed to people outside the workspace", async () => {
+    const id = await createWorkflow(ani.id, ani.workspaceId, null);
+    const { version } = (await getWorkflow(ani.id, ani.workspaceId, id))!;
+    expect(await getWorkflow(budi.id, ani.workspaceId, id)).toBeNull();
+    await expect(saveWorkflow(budi.id, ani.workspaceId, id, input(version))).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(deleteWorkflow(budi.id, ani.workspaceId, id)).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await deleteWorkflow(ani.id, ani.workspaceId, id);
+    expect(await getWorkflow(ani.id, ani.workspaceId, id)).toBeNull();
+  });
 });

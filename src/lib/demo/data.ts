@@ -79,12 +79,12 @@ const leadQualifier: DemoWorkflow = {
     nodes: [
       { id: "form", type: "WEBHOOK_TRIGGER", position: { x: 0, y: 110 }, data: { label: "Form kontak masuk" } },
       { id: "qualify", type: "AI_TRANSFORM", position: { x: 220, y: 110 }, data: {
-        label: "Nilai prospek", output: "json", system: "Kamu membantu tim penjualan menilai pesan masuk.",
+        label: "Nilai prospek", output: "json", fields: "category, score, summary", system: "Kamu membantu tim penjualan menilai pesan masuk.",
         prompt: "Nilai pesan ini sebagai HOT atau COLD, lalu ringkas dalam satu kalimat. Pesan dari {{form.output.body.name}} ({{form.output.body.company}}): {{form.output.body.message}}",
       } },
       { id: "is_hot", type: "IF_ELSE", position: { x: 440, y: 110 }, data: { label: "Prospek panas?", condition: "{{qualify.output.category}} == 'HOT'" } },
       { id: "slack", type: "HTTP_REQUEST", position: { x: 660, y: 0 }, data: {
-        label: "Kabari Slack", method: "POST", url: "{{secrets.SLACK_WEBHOOK_URL}}", headers: { "Content-Type": "application/json" },
+        label: "Kabari Slack", method: "POST", url: "{{secrets.SLACK_WEBHOOK_URL}}", headers: [{ name: "Content-Type", value: "application/json" }],
         body: '{"text": "Prospek panas: {{form.output.body.name}}, {{form.output.body.company}}. {{qualify.output.summary}}"}',
       } },
       { id: "sales_email", type: "SEND_EMAIL", position: { x: 880, y: 0 }, data: { label: "Email tim sales", to: "{{secrets.SALES_EMAIL}}", subject: "Hubungi {{form.output.body.name}} hari ini", body: "{{qualify.output.summary}}" } },
@@ -149,8 +149,8 @@ const newsDigest: DemoWorkflow = {
   definition: {
     nodes: [
       { id: "every_morning", type: "CRON_TRIGGER", position: { x: 0, y: 0 }, data: { label: "Setiap hari 08.00", cron: "0 8 * * *", timezone: "Asia/Jakarta" } },
-      { id: "fetch_news", type: "HTTP_REQUEST", position: { x: 220, y: 0 }, data: { label: "Ambil berita", method: "GET", url: "https://example.com/api/tech-news?limit=3", headers: {}, body: "" } },
-      { id: "digest", type: "AI_TRANSFORM", position: { x: 440, y: 0 }, data: { label: "Ringkas berita", output: "text", system: "Tulis ringkasan singkat dalam Bahasa Indonesia.", prompt: "Ringkas berita ini: {{fetch_news.output.body.items}}" } },
+      { id: "fetch_news", type: "HTTP_REQUEST", position: { x: 220, y: 0 }, data: { label: "Ambil berita", method: "GET", url: "https://example.com/api/tech-news?limit=3", headers: [], body: "" } },
+      { id: "digest", type: "AI_TRANSFORM", position: { x: 440, y: 0 }, data: { label: "Ringkas berita", output: "text", fields: "", system: "Tulis ringkasan singkat dalam Bahasa Indonesia.", prompt: "Ringkas berita ini: {{fetch_news.output.body.items}}" } },
       { id: "send_digest", type: "SEND_EMAIL", position: { x: 660, y: 0 }, data: { label: "Kirim ringkasan", to: "{{secrets.SALES_EMAIL}}", subject: "Kabar teknologi pagi ini", body: "{{digest.output.text}}" } },
     ],
     edges: [
@@ -200,7 +200,7 @@ const orderValidator: DemoWorkflow = {
       { id: "amount_ok", type: "IF_ELSE", position: { x: 440, y: 0 }, data: { label: "Jumlah wajar?", condition: "{{order.output.body.amount}} > 0" } },
       { id: "save_crm", type: "HTTP_REQUEST", position: { x: 660, y: 0 }, data: {
         label: "Simpan ke CRM", method: "POST", url: "https://example.com/api/orders",
-        headers: { Authorization: "Bearer {{secrets.CRM_API_TOKEN}}" }, body: "{{order.output.body}}",
+        headers: [{ name: "Authorization", value: "Bearer {{secrets.CRM_API_TOKEN}}" }], body: "{{order.output.body}}",
       } },
       { id: "report", type: "SEND_EMAIL", position: { x: 660, y: 140 }, data: { label: "Laporkan data janggal", to: "{{secrets.SALES_EMAIL}}", subject: "Pesanan {{order.output.body.order_id}} perlu diperiksa", body: "Email kosong atau jumlah pesanan tidak wajar." } },
     ],

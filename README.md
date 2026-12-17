@@ -5,11 +5,11 @@ A visual workflow automation app: connect a webhook or a schedule to AI, if/else
 | Phase | Scope | Status |
 | --- | --- | --- |
 | 1 | Auth, workspaces, encrypted credentials, row-level security, demo data | Done |
-| 2 | Visual editor, variable autocomplete, graph validation | Next |
-| 3 | Execution engine, webhook endpoint, queue worker | Planned |
+| 2 | Visual editor, variable autocomplete, graph validation | Done |
+| 3 | Execution engine, webhook endpoint, queue worker | Next |
 | 4 | Run inspector, replay, cron schedules, CI | Planned |
 
-Built with Next.js 16, TypeScript (strict), Supabase (PostgreSQL and Auth), Drizzle ORM, Tailwind CSS and Vitest. The interface is in Indonesian.
+Built with Next.js 16, TypeScript (strict), Supabase (PostgreSQL and Auth), Drizzle ORM, React Flow 13, Zustand, Tailwind CSS and Vitest. The interface is in Indonesian.
 
 ## How access works
 
@@ -25,6 +25,15 @@ The server connects as `flowforge_app`. For every query made on behalf of a sign
 | A demo visitor types a real API key | In the shared demo, the server stores a generated dummy instead |
 
 Everything lives in the schemas `flowforge` and `flowforge_private`, so the app can share a Supabase project with other apps.
+
+## How a workflow is checked
+
+A workflow is a directed graph stored as JSON. The same functions in `src/lib/workflow` run in the editor, for instant feedback, and again on the server, because a browser can send anything.
+
+- **Never stored:** circles (found with a depth-first search in `findCycle`), edges to missing steps, and anything but exactly one trigger. The editor refuses such a connection while the line is still being drawn.
+- **Stored but not activated:** empty fields, steps that the trigger never reaches, templates that point to a later step, unknown credentials and conditions that do not parse.
+- **Conditions** such as `{{ai_1.output.score}} > 80 && {{ai_1.output.category}} == 'HOT'` go through a hand-written parser in `expression.ts`. There is no `eval`, and the language has no function calls.
+- **Two people, one workflow:** every save carries the version it started from. If someone else saved in between, nothing is overwritten.
 
 ## Run it locally
 
@@ -48,7 +57,9 @@ TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/flowforge_test npm
 | --- | --- |
 | `supabase/migrations` | Tables, access rules and sign-up trigger |
 | `src/lib/crypto.ts`, `src/lib/secrets.ts` | Encryption and the credentials vault |
-| `src/lib/workflow` | Shape of a workflow, and which route a run took |
+| `src/lib/workflow` | Shape of a workflow, graph algorithms, templates, conditions and checks |
+| `src/lib/workflows.ts` | Loading, saving and activating a workflow |
+| `src/components/editor` | The visual editor. `store.ts` holds its state and undo history |
 | `src/lib/demo` | Demo workflows and their run history |
 | `src/components/track-diagram.tsx` | Draws a workflow as a track plan |
 | `docs/BELAJAR.md` | Study guide, in Indonesian |

@@ -16,8 +16,9 @@ const node = <T extends string, D extends z.ZodRawShape>(type: T, data: D) =>
 export const nodeSchema = z.discriminatedUnion("type", [
   node("WEBHOOK_TRIGGER", {}),
   node("CRON_TRIGGER", { cron: text(100), timezone: text(60) }),
-  node("HTTP_REQUEST", { method: z.enum(["GET", "POST", "PUT", "DELETE"]), url: text(2000), headers: z.record(text(100), text(2000)), body: text(20_000) }),
-  node("AI_TRANSFORM", { system: text(4000), prompt: text(20_000), output: z.enum(["text", "json"]) }),
+  node("HTTP_REQUEST", { method: z.enum(["GET", "POST", "PUT", "DELETE"]), url: text(2000), headers: z.array(z.object({ name: text(100), value: text(2000) })).max(20), body: text(20_000) }),
+  // `fields` names the keys of a JSON answer, separated by commas. Later steps read them as {{id.output.key}}.
+  node("AI_TRANSFORM", { system: text(4000), prompt: text(20_000), output: z.enum(["text", "json"]), fields: text(500) }),
   node("IF_ELSE", { condition: text(1000) }),
   node("SEND_EMAIL", { to: text(500), subject: text(300), body: text(20_000) }),
 ]);
@@ -37,4 +38,8 @@ export type NodeType = WorkflowNode["type"];
 export type WorkflowEdge = z.infer<typeof edgeSchema>;
 export type WorkflowDefinition = z.infer<typeof definitionSchema>;
 
+export type NodeOf<T extends NodeType> = Extract<WorkflowNode, { type: T }>;
+
 export const isTrigger = (type: NodeType) => type === "WEBHOOK_TRIGGER" || type === "CRON_TRIGGER";
+
+export const fieldNames = (fields: string) => fields.split(",").map((f) => f.trim()).filter(Boolean);
