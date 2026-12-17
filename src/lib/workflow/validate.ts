@@ -1,9 +1,12 @@
 import { fieldNames, isTrigger, type WorkflowDefinition, type WorkflowNode } from "./definition";
-import { isValidCron, timezones } from "./cron";
+import { isValidCron, shortestPause, timezones } from "./cron";
 import { ExpressionError, parseExpression } from "./expression";
 import { ancestors, descendants, findCycle } from "./graph";
 import { templateFields } from "./nodes";
 import { references } from "./template";
+
+/** Keeps one schedule from using up the daily messages of the whole app. */
+const MIN_PAUSE = 15;
 
 /** Something to fix. `nodeId` and `field` let the editor point at the exact spot. */
 export type Problem = { message: string; nodeId?: string; field?: string };
@@ -78,6 +81,7 @@ function fieldProblems(node: WorkflowNode, { edges }: WorkflowDefinition): [mess
       break;
     case "CRON_TRIGGER":
       if (!isValidCron(node.data.cron)) found.push(["Jadwal cron harus berisi lima bagian, misalnya 0 8 * * *.", "cron"]);
+      else if (shortestPause(node.data.cron) < MIN_PAUSE) found.push([`Jadwal paling sering tiap ${MIN_PAUSE} menit.`, "cron"]);
       if (!(node.data.timezone in timezones)) found.push(["Pilih zona waktu dari daftar.", "timezone"]);
       break;
     case "HTTP_REQUEST": {

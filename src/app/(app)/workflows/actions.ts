@@ -7,10 +7,11 @@ import { attempt, type Result } from "@/lib/action";
 import type { Json } from "@/lib/db/schema";
 import { enqueueRun } from "@/lib/engine/queue";
 import { createRun } from "@/lib/engine/run";
+import { deleteAndUnschedule, saveAndSchedule, type Saved } from "@/lib/engine/schedule";
 import { AppError } from "@/lib/errors";
 import { rateLimit } from "@/lib/rate-limit";
 import { APP_HOME } from "@/lib/safe-next";
-import { createWorkflow, deleteWorkflow, getDefinition, listenForTest, saveWorkflow, workflowInput, type WorkflowInput } from "@/lib/workflows";
+import { createWorkflow, getDefinition, listenForTest, workflowInput, type WorkflowInput } from "@/lib/workflows";
 import type { FormState } from "../../auth/actions";
 
 export async function createWorkflowAction(_: FormState, form: FormData): Promise<FormState> {
@@ -20,9 +21,9 @@ export async function createWorkflowAction(_: FormState, form: FormData): Promis
   redirect(`/workflows/${result.data}/editor`);
 }
 
-/** Returns the new version, which the editor sends along with its next save. */
-export async function saveWorkflowAction(id: string, input: WorkflowInput): Promise<Result<string>> {
-  const result = await attempt("saveWorkflow", ({ user, workspace }) => saveWorkflow(user.id, workspace.id, z.uuid().parse(id), workflowInput.parse(input)));
+/** Returns the new version, which the editor sends along with its next save, and whether the workflow is really active. */
+export async function saveWorkflowAction(id: string, input: WorkflowInput): Promise<Result<Saved>> {
+  const result = await attempt("saveWorkflow", ({ user, workspace }) => saveAndSchedule(user.id, workspace.id, z.uuid().parse(id), workflowInput.parse(input)));
   if (result.ok) revalidatePath(APP_HOME);
   return result;
 }
@@ -58,7 +59,7 @@ export async function listenAction(id: string): Promise<Result<string>> {
 }
 
 export async function deleteWorkflowAction(id: string): Promise<Result<void>> {
-  const result = await attempt("deleteWorkflow", ({ user, workspace }) => deleteWorkflow(user.id, workspace.id, z.uuid().parse(id)));
+  const result = await attempt("deleteWorkflow", ({ user, workspace }) => deleteAndUnschedule(user.id, workspace.id, z.uuid().parse(id)));
   if (!result.ok) return result;
   revalidatePath(APP_HOME);
   redirect(APP_HOME);

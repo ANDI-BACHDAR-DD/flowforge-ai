@@ -124,3 +124,39 @@ File: `src/lib/engine/render.ts`
 
 - Pelanggan menulis namanya `"}, "admin": true, "x": {"`. Apa yang terjadi di `renderJson`?
 - Kenapa hasil template tidak diproses sebagai template lagi? Petunjuk: bayangkan pelanggan menulis `{{secrets.CRM_API_TOKEN}}` di formulir.
+
+## Fase 4
+
+### 17. Jadwal yang selalu cocok dengan isi database
+File: `src/lib/engine/schedule.ts`, `test/schedule.test.ts`
+
+`syncSchedule` tidak mencatat "apa yang baru berubah". Ia membaca keadaan sekarang, lalu menyamakan QStash dengan keadaan itu.
+
+- Kenapa cara ini lebih aman kalau fungsi yang sama dipanggil dua kali?
+- QStash menolak jadwal, tetapi perubahan sudah tersimpan. Kenapa workflow dinonaktifkan, bukan dibiarkan aktif?
+- Penghapusan jadwal gagal karena internet putus. Siapa yang membereskannya nanti? Petunjuk: baca `route.ts` di `src/app/api/engine/cron`.
+
+### 18. Satu pesan, satu eksekusi
+File: `runIdFor` di `src/lib/engine/schedule.ts`, `createRun` di `src/lib/engine/run.ts`
+
+- QStash mengirim pesan yang sama dua kali. Kenapa eksekusinya tetap satu? Petunjuk: hash dari masukan yang sama selalu sama, dan `id` adalah primary key.
+- Kenapa `randomUUID()` tidak bisa dipakai di sini?
+
+### 19. Halaman riwayat dengan kursor
+File: `listRuns` di `src/lib/runs.ts`, `supabase/migrations/0005_history.sql`
+
+- Kamu membuka halaman 2 dengan `OFFSET 25`, lalu 3 eksekusi baru masuk. Baris apa yang muncul dua kali?
+- Kenapa kursornya berisi waktu dan id, bukan waktu saja?
+- Kenapa urutan kolom di indeks harus sama dengan urutan di kueri?
+
+### 20. Jalankan ulang
+File: `getReplay` di `src/lib/runs.ts`, `src/app/(app)/runs/actions.ts`
+
+- Kenapa ulangan dibuat sebagai eksekusi baru, bukan menimpa yang lama?
+- Datanya dari eksekusi lama, tetapi isi workflow-nya yang terbaru. Kapan pilihan ini membantu, dan kapan bisa membingungkan?
+
+### 21. Pemeriksaan otomatis
+File: `.github/workflows/ci.yml`
+
+- Kenapa tes memakai PostgreSQL sungguhan, bukan tiruan? Petunjuk: di mana aturan row-level security dijalankan?
+- Apa bedanya `npm ci` dengan `npm install`?

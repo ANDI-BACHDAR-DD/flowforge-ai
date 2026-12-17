@@ -1,22 +1,16 @@
 "use client";
 
-import { Check, LoaderCircle, Minus, Play, Radio, X } from "lucide-react";
+import { LoaderCircle, Play, Radio } from "lucide-react";
 import { useState } from "react";
-import type { Json, StepStatus } from "@/lib/db/schema";
+import type { Json } from "@/lib/db/schema";
 import { cn, formatMs } from "@/lib/utils";
+import { JsonBlock, StatusMark, StepList } from "../run-steps";
+import { stepWords } from "../run-words";
 import { Button } from "../ui/button";
 import { controlStyles } from "../ui/field";
 import { useInfo } from "./info";
 import { useEditor } from "./store";
-import type { useTestRun } from "./use-test-run";
-
-const marks = { SUCCESS: [Check, "bg-pass"], FAILED: [X, "bg-fail"], SKIPPED: [Minus, "bg-[#7f8ca1]"] } as const;
-export const statusWords: Record<StepStatus, string> = { SUCCESS: "Berhasil", FAILED: "Gagal", SKIPPED: "Dilewati" };
-
-export function StatusMark({ status }: { status: StepStatus }) {
-  const [Icon, color] = marks[status];
-  return <span className={cn("grid size-5 shrink-0 place-items-center rounded-full text-white", color)}><Icon className="size-3.5" strokeWidth={3} aria-hidden /><span className="sr-only">{statusWords[status]}</span></span>;
-}
+import type { useTestRun } from "../use-run";
 
 const example = { nama: "Ani Lestari", email: "ani@example.com", pesan: "Halo, saya tertarik dengan produknya." };
 
@@ -74,17 +68,7 @@ export function TestPanel({ test: { run, phase, error }, busy, onRun, onListen, 
         {run && run.steps.length > 0 && (
           <>
             <h3 className={cn("font-semibold", run.status === "SUCCESS" && "text-pass", run.status === "FAILED" && "text-fail")}>{run.status === "SUCCESS" ? "Selesai tanpa kesalahan" : run.status === "FAILED" ? "Berhenti karena gagal" : "Sedang berjalan"}</h3>
-            <ol className="divide-y border-y">
-              {run.steps.map((step) => (
-                <li key={step.nodeId}>
-                  <button type="button" onClick={() => select(step.nodeId)} className="flex w-full items-center gap-3 py-2.5 text-left hover:bg-mist">
-                    <StatusMark status={step.status} />
-                    <span className="min-w-0 flex-1"><span className={cn("block truncate font-medium", step.status === "SKIPPED" && "text-muted")}>{step.label}</span>{step.error && <span className="block text-sm text-fail">{step.error}</span>}</span>
-                    {step.status !== "SKIPPED" && <span className="shrink-0 text-sm text-muted tabular-nums">{formatMs(step.durationMs)}</span>}
-                  </button>
-                </li>
-              ))}
-            </ol>
+            <StepList steps={run.steps} onSelect={select} />
             <p className="text-sm text-muted">Tekan satu langkah untuk melihat data masuk dan keluarnya.</p>
           </>
         )}
@@ -96,7 +80,7 @@ export function TestPanel({ test: { run, phase, error }, busy, onRun, onListen, 
 const Data = ({ title, value, open }: { title: string; value: Json; open?: boolean }) => (
   <details open={open} className="border-t py-2">
     <summary className="font-medium">{title}</summary>
-    <pre className="mt-1.5 max-h-72 overflow-auto rounded bg-paper p-2.5 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap">{JSON.stringify(value, null, 2)}</pre>
+    <JsonBlock value={value} className="mt-1.5 max-h-72 bg-paper p-2.5" />
   </details>
 );
 
@@ -106,7 +90,7 @@ export function StepResult({ nodeId }: { nodeId: string }) {
   if (!step) return null;
   return (
     <section aria-label="Hasil uji terakhir" className="rounded-md bg-mist px-3.5 pt-3 pb-1 text-sm">
-      <p className="flex items-center gap-2 pb-2.5 font-medium"><StatusMark status={step.status} />{statusWords[step.status]}{step.status !== "SKIPPED" && ` dalam ${formatMs(step.durationMs)}`}</p>
+      <p className="flex items-center gap-2 pb-2.5 font-medium"><StatusMark status={step.status} />{stepWords[step.status]}{step.status !== "SKIPPED" && ` dalam ${formatMs(step.durationMs)}`}</p>
       {step.error && <p className="pb-2.5 font-medium text-fail">{step.error}</p>}
       {step.output !== null && <Data title="Data keluar" value={step.output} open />}
       {step.input !== null && <Data title="Data masuk" value={step.input} open={step.status === "FAILED"} />}

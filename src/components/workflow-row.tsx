@@ -6,11 +6,9 @@ import { useState } from "react";
 import type { RunSummary } from "@/lib/queries";
 import type { WorkflowDefinition } from "@/lib/workflow/definition";
 import { cn, formatDateTime, formatMs } from "@/lib/utils";
+import { statusColor, statusWords, triggerWords } from "./run-words";
 import { TrackDiagram } from "./track-diagram";
 import { Button } from "./ui/button";
-
-const triggers = { WEBHOOK: "Webhook", CRON: "Jadwal", REPLAY: "Replay", MANUAL_TEST: "Uji manual" };
-const statuses = { PENDING: "Menunggu", RUNNING: "Berjalan", SUCCESS: "Berhasil", FAILED: "Gagal" };
 
 export function WorkflowRow({ workflow }: { workflow: { id: string; name: string; description: string; isActive: boolean; definition: WorkflowDefinition; runs: RunSummary[] } }) {
   const { id, name, description, isActive, definition, runs } = workflow;
@@ -39,8 +37,8 @@ export function WorkflowRow({ workflow }: { workflow: { id: string; name: string
         <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3 border-t pt-4">
           <div role="group" aria-label={`Eksekusi terbaru ${name}`} className="-ml-1.5 flex flex-row-reverse">
             {runs.map((r) => (
-              <button key={r.id} type="button" aria-pressed={r.id === run.id} onClick={() => setSelected(r.id)} title={`${statuses[r.status]}, ${formatDateTime(r.at)}`} className="group grid size-8 place-items-center rounded-full">
-                <span className="sr-only">{statuses[r.status]}, {formatDateTime(r.at)}</span>
+              <button key={r.id} type="button" aria-pressed={r.id === run.id} onClick={() => setSelected(r.id)} title={`${statusWords[r.status]}, ${formatDateTime(r.at)}`} className="group grid size-8 place-items-center rounded-full">
+                <span className="sr-only">{statusWords[r.status]}, {formatDateTime(r.at)}</span>
                 <span aria-hidden className={cn(
                   "grid size-4.5 place-items-center rounded-full text-white ring-offset-2 group-hover:ring-2 group-hover:ring-track",
                   r.status === "SUCCESS" ? "bg-pass" : r.status === "FAILED" ? "bg-fail" : "bg-brand",
@@ -50,11 +48,15 @@ export function WorkflowRow({ workflow }: { workflow: { id: string; name: string
             ))}
           </div>
           <p aria-live="polite" className="min-w-0 flex-1 basis-64">
-            <strong className={cn("font-semibold", run.status === "FAILED" ? "text-fail" : run.status === "SUCCESS" && "text-pass")}>{statuses[run.status]}</strong>
+            <strong className={cn("font-semibold", statusColor[run.status])}>{statusWords[run.status]}</strong>
             {run.durationMs !== null && <> dalam {formatMs(run.durationMs)}</>}
-            <span className="text-muted">, {triggers[run.trigger]}, <time dateTime={run.at}>{formatDateTime(run.at)}</time></span>
+            <span className="text-muted">, {triggerWords[run.trigger]}, <time dateTime={run.at}>{formatDateTime(run.at)}</time></span>
             {run.error && <span className="block">{run.error}</span>}
             {run.oldDefinition && <span className="block text-muted">Workflow ini diedit setelah eksekusi tersebut. Yang tampil adalah jalur saat itu.</span>}
+          </p>
+          <p className="flex flex-wrap gap-x-5 gap-y-1 font-medium">
+            <Link href={`/runs/${run.id}`} aria-label={`Lihat detail eksekusi ${formatDateTime(run.at)}`} className="underline underline-offset-4 hover:decoration-2">Lihat detail</Link>
+            <Link href={`/runs?workflow=${id}`} aria-label={`Semua riwayat ${name}`} className="underline underline-offset-4 hover:decoration-2">Semua riwayat</Link>
           </p>
         </div>
       ) : <p className="mt-4 border-t pt-4 text-muted">Belum pernah dijalankan.</p>}

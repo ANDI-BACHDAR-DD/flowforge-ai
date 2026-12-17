@@ -118,6 +118,7 @@ function WebhookAddress() {
 const everyOptions = [["hour", "Setiap jam"], ["day", "Setiap hari"], ["weekday", "Senin sampai Jumat"], ["custom", "Atur sendiri (cron)"]] as const;
 
 function ScheduleFields({ data, edit, errorOf }: { data: NodeOf<"CRON_TRIGGER">["data"]; edit: Edit<"CRON_TRIGGER">; errorOf: ErrorOf }) {
+  const { isDemo } = useInfo();
   const [schedule, setSchedule] = useState<Schedule>(() => readSchedule(data.cron));
   const change = (next: Schedule) => {
     setSchedule(next);
@@ -139,7 +140,7 @@ function ScheduleFields({ data, edit, errorOf }: { data: NodeOf<"CRON_TRIGGER">[
       <Field id="schedule-zone" label="Zona waktu">
         {(p) => <Select className="h-10" value={data.timezone} onChange={(e) => edit("timezone", { timezone: e.target.value })} {...p}>{Object.entries(timezones).map(([zone, name]) => <option key={zone} value={zone}>{name}</option>)}</Select>}
       </Field>
-      <p className="text-sm text-muted">Jadwal otomatis masih dikerjakan. Untuk sementara, jalankan workflow ini lewat tombol Uji.</p>
+      <p className="text-sm text-muted">{isDemo ? "Di ruang demo, jadwal tidak berjalan sendiri. Jalankan workflow ini lewat tombol Uji." : "Workflow berjalan sendiri pada jadwal ini selama aktif. Perubahan berlaku setelah disimpan."}</p>
       {schedule.every !== "custom" && isValidCron(data.cron) && <p className="text-sm text-muted">Cron: <code className="font-mono text-ink">{data.cron}</code></p>}
     </>
   );

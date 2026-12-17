@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { and, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { asServer, pgCode } from "@/lib/db/client";
 import { runs, steps, workflows, workspaces, type Json, type RunTrigger } from "@/lib/db/schema";
@@ -17,12 +18,12 @@ const LEASE = sql`now() + interval '150 seconds'`;
 /** After this much work the run goes back to the queue and a fresh worker continues it. */
 const BUDGET_MS = 45_000;
 
-type NewRun = { workspaceId: string; workflowId: string; definition: WorkflowDefinition; trigger: RunTrigger; payload: Json; replayOf?: string };
+type NewRun = { workspaceId: string; workflowId: string; definition: WorkflowDefinition; trigger: RunTrigger; payload: Json; replayOf?: string; /** Set when the same request may arrive twice and must not start two runs. */ id?: string };
 
-export const createRun = ({ workspaceId, workflowId, definition, trigger, payload, replayOf }: NewRun) =>
+export const createRun = ({ id = randomUUID(), workspaceId, workflowId, definition, trigger, payload, replayOf }: NewRun) =>
   asServer(async (tx) => {
-    const [run] = await tx.insert(runs).values({ workspaceId, workflowId, definition, triggerType: trigger, triggerPayload: toStored(payload), replayOf: replayOf ?? null }).returning({ id: runs.id });
-    return run!.id;
+    await tx.insert(runs).values({ id, workspaceId, workflowId, definition, triggerType: trigger, triggerPayload: toStored(payload), replayOf: replayOf ?? null }).onConflictDoNothing({ target: runs.id });
+    return id;
   });
 
 /**

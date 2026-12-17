@@ -18,6 +18,18 @@ export function isValidCron(expression: string): boolean {
   return fields.length === 5 && fields.every((f, i) => validField(f, ranges[i]!));
 }
 
+/** The shortest pause in minutes between two runs, judged by the minute field: 60 when it names a single minute. */
+export function shortestPause(expression: string): number {
+  const minutes = new Set<number>();
+  for (const part of expression.trim().split(/\s+/)[0]!.split(",")) {
+    const [range = "*", step] = part.split("/");
+    const [from = 0, to = step ? 59 : from] = range === "*" ? [0, 59] : range.split("-").map(Number);
+    for (let m = from; m <= to; m += Number(step ?? 1)) minutes.add(m);
+  }
+  const sorted = [...minutes].sort((a, b) => a - b);
+  return Math.min(...sorted.map((m, i) => (sorted[i + 1] ?? sorted[0]! + 60) - m));
+}
+
 export const timezones = { "Asia/Jakarta": "WIB", "Asia/Makassar": "WITA", "Asia/Jayapura": "WIT", UTC: "UTC" } as const;
 
 export type Schedule = { every: "hour" | "day" | "weekday"; time: string } | { every: "custom"; time: string };

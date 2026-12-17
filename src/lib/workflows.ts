@@ -1,7 +1,7 @@
-import { and, count, desc, eq, isNotNull, sql } from "drizzle-orm";
+import { and, count, desc, eq, isNotNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { asUser } from "./db/client";
-import { runs, secrets, steps, workflows, type Json } from "./db/schema";
+import { runs, secrets, steps, workflows, workspaces, type Json } from "./db/schema";
 import { at, demoWorkflows } from "./demo/data";
 import { appUrl } from "./env";
 import { AppError, notFound } from "./errors";
@@ -12,9 +12,11 @@ import { newWebhookToken } from "./workflow/token";
 import { setupProblems, structureProblems } from "./workflow/validate";
 
 const MAX_WORKFLOWS = 50;
+/** QStash counts schedules for the whole app, and the free plan stops at ten. */
+const MAX_SCHEDULES = 2;
 
 /** Text because JavaScript dates drop the microseconds PostgreSQL keeps, and this value is compared exactly. */
-const version = sql<string>`${workflows.updatedAt}::text`;
+export const version = sql<string>`${workflows.updatedAt}::text`;
 
 const owned = (workspaceId: string, id: string) => and(eq(workflows.id, id), eq(workflows.workspaceId, workspaceId));
 
@@ -71,6 +73,11 @@ export const saveWorkflow = (userId: string, workspaceId: string, id: string, in
       const names = await tx.select({ name: secrets.keyName }).from(secrets).where(eq(secrets.workspaceId, workspaceId));
       const missing = setupProblems(definition, names.map((s) => s.name));
       if (missing.length) throw new AppError(422, "INCOMPLETE", `Workflow aktif harus lengkap. Masih ada ${missing.length} hal yang perlu diperbaiki.`);
+      if (cronOf(definition)) {
+        const [others] = await tx.select({ n: count() }).from(workflows).innerJoin(workspaces, eq(workspaces.id, workflows.workspaceId))
+          .where(and(eq(workflows.workspaceId, workspaceId), ne(workflows.id, id), eq(workflows.isActive, true), isNotNull(workflows.cronExpression), eq(workspaces.isDemo, false)));
+        if (others!.n >= MAX_SCHEDULES) throw new AppError(409, "LIMIT", `Satu ruang kerja bisa punya paling banyak ${MAX_SCHEDULES} jadwal aktif. Nonaktifkan salah satunya dulu.`);
+      }
     }
 
     const [saved] = await tx.update(workflows).set({ name, description, definition, isActive, cronExpression: cronOf(definition) })
@@ -98,10 +105,12 @@ export const listenForTest = (userId: string, workspaceId: string, id: string) =
     return rows[0].now;
   });
 
+/** Returns whether a schedule was registered for it. */
 export const deleteWorkflow = (userId: string, workspaceId: string, id: string) =>
   asUser(userId, async (tx) => {
-    const gone = await tx.delete(workflows).where(owned(workspaceId, id)).returning({ id: workflows.id });
-    if (!gone.length) throw notFound("Workflow");
+    const gone = await tx.delete(workflows).where(owned(workspaceId, id)).returning({ scheduleId: workflows.qstashScheduleId });
+    if (!gone[0]) throw notFound("Workflow");
+    return gone[0].scheduleId !== null;
   });
 
 function cronOf({ nodes }: WorkflowDefinition): string | null {

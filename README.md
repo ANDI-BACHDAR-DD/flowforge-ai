@@ -1,13 +1,20 @@
 # FlowForge AI
 
-A visual workflow automation app: connect a webhook or a schedule to AI, if/else branches, HTTP requests and email, then inspect what every run did. It is being built in four phases.
+A visual workflow automation app: connect a webhook or a schedule to AI, if/else branches, HTTP requests and email, then inspect what every run did and run it again.
 
-| Phase | Scope | Status |
-| --- | --- | --- |
-| 1 | Auth, workspaces, encrypted credentials, row-level security, demo data | Done |
-| 2 | Visual editor, variable autocomplete, graph validation | Done |
-| 3 | Execution engine, webhook endpoint, queue worker, test runs | Done |
-| 4 | Run inspector, replay, cron schedules, CI | Next |
+**Try it:** https://flowforge-ai-lyart.vercel.app. The button "Coba demo tanpa daftar" opens a shared workspace with three workflows and their history.
+
+```mermaid
+flowchart LR
+  B[Browser] -->|pages, server actions| N[Next.js on Vercel]
+  X[Any form or app] -->|POST webhook| N
+  N <-->|row-level security| P[(Supabase PostgreSQL)]
+  N -->|queue a run, set a schedule| Q[Upstash QStash]
+  Q -->|signed message, with retries| N
+  N --> G[Gemini]
+  N --> R[Resend]
+  N --> H[Other APIs]
+```
 
 Built with Next.js 16, TypeScript (strict), Supabase (PostgreSQL and Auth), Drizzle ORM, Upstash QStash, the Vercel AI SDK with Gemini, Resend, React Flow 13, Zustand, Tailwind CSS and Vitest. The interface is in Indonesian.
 
@@ -38,6 +45,21 @@ sequenceDiagram
 - **Long workflows do not hit the time limit.** After 45 seconds of work the run goes back to the queue and a fresh worker continues it.
 - **Retries only where they help.** Timeouts, 429 and 5xx are tried three times with growing, random pauses. A 404 fails at once. Each attempt sends the same `Idempotency-Key`.
 - **At least once, not exactly once.** If a worker dies between sending a request and storing the result, that one request is sent again. The key lets the receiver notice.
+
+## How a schedule works
+
+An active workflow with a cron trigger has one QStash schedule, named after the workflow. `syncSchedule` compares what is stored with what should exist and creates, updates or removes it after every save.
+
+- **One message, one run.** QStash repeats a message until it is answered. The id of the run is derived from the id of the message, so a repeat finds the existing run and carries on.
+- **"Active" is a promise.** If QStash refuses a schedule, the changes stay saved but the workflow is switched off, and the editor says why.
+- **Nothing is left behind.** If removing a schedule fails, its next message finds no active workflow and removes the schedule itself.
+- **The free plan is shared.** It allows 10 schedules and 1,000 messages a day, so a workspace gets two active schedules, at most every 15 minutes. The public demo gets none.
+
+## How history and replay work
+
+Every run keeps a copy of the graph and of the data at each step, so editing a workflow never changes what an old run shows. A replay is a new run: the old data on the workflow as it is saved now, because a replay usually follows a fix. Both runs link to each other.
+
+The history page reads one page at a time with a cursor (`created_at`, `id`) instead of an offset, so new runs arriving meanwhile cannot repeat or hide rows.
 
 ## How outgoing requests are kept safe
 
@@ -92,6 +114,8 @@ The tests rebuild a separate database from the same migrations:
 TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/flowforge_test npm test
 ```
 
+GitHub Actions runs the type check, the linter, the tests and a production build on every push and pull request (`.github/workflows/ci.yml`). It needs no secrets: Gemini, Resend and QStash are replaced in the tests.
+
 ## Where things are
 
 | Path | What it does |
@@ -99,11 +123,12 @@ TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/flowforge_test npm
 | `supabase/migrations` | Tables, access rules and sign-up trigger |
 | `src/lib/crypto.ts`, `src/lib/secrets.ts` | Encryption and the credentials vault |
 | `src/lib/workflow` | Shape of a workflow, graph algorithms, templates, conditions and checks |
-| `src/lib/engine` | The engine: queue, worker, templates, HTTP, AI and email steps |
+| `src/lib/engine` | The engine: queue, worker, schedules, templates, HTTP, AI and email steps |
+| `src/lib/runs.ts` | History, one run, replay |
 | `src/lib/workflows.ts` | Loading, saving and activating a workflow |
 | `src/components/editor` | The visual editor. `store.ts` holds its state and undo history |
 | `src/lib/demo` | Demo workflows and their run history |
-| `src/components/track-diagram.tsx` | Draws a workflow as a track plan |
+| `src/components/run-inspector.tsx`, `track-diagram.tsx` | Shows one run on its track plan, step by step |
 | `docs/BELAJAR.md` | Study guide, in Indonesian |
 
 Made by Andi Bachdar DD, with Claude as a coding assistant.

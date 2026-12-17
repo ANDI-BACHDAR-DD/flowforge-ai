@@ -20,7 +20,7 @@ import { InfoContext, useInfo, type EditorInfo } from "./info";
 import { NodePanel } from "./node-panel";
 import { createEditorStore, EditorContext, toDefinition, useEditor, useEditorStore } from "./store";
 import { TestPanel } from "./test-panel";
-import { useTestRun, type Test } from "./use-test-run";
+import { useTestRun, type Test } from "../use-run";
 
 export type EditorWorkflow = {
   id: string; name: string; description: string; isActive: boolean; definition: WorkflowDefinition; version: string;
@@ -74,10 +74,11 @@ function Workspace({ workflow }: { workflow: EditorWorkflow }) {
       if (result.code === "INCOMPLETE") showProblems();
       return false;
     }
-    setVersion(result.data);
+    const { version: newVersion, isActive: nowActive, problem } = result.data;
+    setVersion(newVersion);
     setSavedContent(content);
-    setNotice(active === isActive ? null : { tone: "info", text: active ? "Workflow aktif." : "Workflow dinonaktifkan." });
-    setIsActive(active);
+    setNotice(problem ? { tone: "error", text: problem } : nowActive === isActive ? null : { tone: "info", text: nowActive ? "Workflow aktif." : "Workflow dinonaktifkan." });
+    setIsActive(nowActive);
     return true;
   };
   const save = (active: boolean) => {
@@ -90,10 +91,11 @@ function Workspace({ workflow }: { workflow: EditorWorkflow }) {
   const [starting, startTest] = useTransition();
   const begin = (start: () => Promise<{ ok: true; data: Test } | { ok: false; message: string }>) =>
     startTest(async () => {
-      if (dirty && !(await persist(isActive))) return;
+      if (!dirty) setNotice(null);
+      else if (!(await persist(isActive))) return;
       const result = await start();
       if (result.ok) setTest(result.data);
-      setNotice(result.ok ? null : { tone: "error", text: result.message });
+      else setNotice({ tone: "error", text: result.message });
     });
   const runTest = (sample: string) => begin(async () => {
     const result = await testWorkflowAction(workflow.id, sample);

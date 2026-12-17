@@ -1,4 +1,4 @@
-import { createHash, createHmac, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { GET as demoGet } from "@/app/api/demo/[service]/route";
@@ -8,6 +8,7 @@ import { runs, workflows } from "@/lib/db/schema";
 import { getRun, latestTestRun } from "@/lib/runs";
 import { createWorkflow, listenForTest } from "@/lib/workflows";
 import { signUp } from "./support/fixtures";
+import { queueKeys, sign } from "./support/qstash";
 
 const queue = vi.hoisted(() => ({ enqueue: vi.fn(async () => {}) }));
 vi.mock("@/lib/engine/queue", async (original) => ({ ...(await original<object>()), enqueueRun: queue.enqueue }));
@@ -81,18 +82,11 @@ describe("webhook", () => {
 });
 
 describe("worker", () => {
-  const keys = { QSTASH_TOKEN: "t", QSTASH_CURRENT_SIGNING_KEY: "sig_now", QSTASH_NEXT_SIGNING_KEY: "sig_next" };
   const url = "https://flowforge.test/api/engine/execute";
-  const sign = (body: string, key: string, sub = url) => {
-    const part = (o: object) => Buffer.from(JSON.stringify(o)).toString("base64url");
-    const now = Math.floor(Date.now() / 1000);
-    const head = `${part({ alg: "HS256", typ: "JWT" })}.${part({ iss: "Upstash", sub, iat: now, nbf: now - 5, exp: now + 60, jti: "1", body: createHash("sha256").update(body).digest("base64url") })}`;
-    return `${head}.${createHmac("sha256", key).update(head).digest("base64url")}`;
-  };
 
   it("only accepts messages signed by the queue", async () => {
     // Quotes around the values are a common copying mistake, so the settings are loaded with them here.
-    for (const [name, value] of Object.entries(keys)) vi.stubEnv(name, `"${value}"`);
+    for (const [name, value] of Object.entries(queueKeys)) vi.stubEnv(name, `"${value}"`);
     vi.doUnmock("@/lib/engine/queue");
     vi.resetModules();
     const { POST: execute } = await import("@/app/api/engine/execute/route");
@@ -101,11 +95,11 @@ describe("worker", () => {
 
     expect((await send()).status).toBe(401);
     expect((await send("nonsense")).status).toBe(401);
-    expect((await send(sign(body, "sig_wrong"))).status).toBe(401);
-    expect((await send(sign(body, "sig_now"), JSON.stringify({ runId: randomUUID() }))).status).toBe(401);
+    expect((await send(sign(body, "sig_wrong", url))).status).toBe(401);
+    expect((await send(sign(body, "sig_now", url), JSON.stringify({ runId: randomUUID() }))).status).toBe(401);
     expect((await send(sign(body, "sig_now", "https://other.test/"))).status).toBe(401);
     for (const key of ["sig_now", "sig_next"]) {
-      const answer = await send(sign(body, key));
+      const answer = await send(sign(body, key, url));
       expect(await answer.json()).toEqual({ ok: true, data: { outcome: "finished" } });
     }
     vi.unstubAllEnvs();
