@@ -1,0 +1,36 @@
+# Panduan belajar
+
+Baca satu bagian, buka filenya, lalu coba jawab pertanyaannya tanpa melihat teks ini.
+
+## Fase 1
+
+### 1. Pemisahan data antar ruang kerja
+File: `supabase/migrations/0002_security.sql`, `src/lib/db/client.ts`
+
+Setiap kueri atas nama pengguna berjalan di dalam `asUser`. Fungsi ini menyimpan id pengguna di transaksi, lalu pindah ke role `flowforge_member`. PostgreSQL kemudian menyaring baris dengan policy, bukan kode aplikasi.
+
+- Kenapa pengaturannya harus berlaku untuk satu transaksi saja? Petunjuk: satu koneksi dipakai bergantian oleh banyak pengguna.
+- Kenapa `is_member` memakai `security definer`? Petunjuk: policy di `workspace_members` memanggil fungsi yang membaca `workspace_members`.
+- Coba hapus `where` di `listSecrets`, lalu jalankan tes. Apa yang terjadi, dan kenapa?
+
+### 2. Enkripsi kredensial
+File: `src/lib/crypto.ts`, `test/crypto.test.ts`
+
+Formatnya `iv:authTag:ciphertext`. IV dibuat acak setiap kali, auth tag membuktikan isinya tidak diubah.
+
+- Kenapa nilai yang sama menghasilkan teks terenkripsi yang berbeda?
+- Apa gunanya `setAAD` dengan id ruang kerja dan nama kredensial? Petunjuk: bayangkan orang menyalin baris ke ruang kerja lain.
+- Apa akibatnya kalau `ENCRYPTION_MASTER_KEY` hilang?
+
+### 3. Mencegah data yang salah di database
+File: `supabase/migrations/0001_schema.sql`
+
+- Kenapa `execution_runs` merujuk `(workflow_id, workspace_id)`, bukan hanya `workflow_id`?
+- Kenapa setiap eksekusi menyimpan salinan `definition`?
+- Untuk apa `unique (run_id, node_id)`? Petunjuk: antrean bisa mengirim tugas yang sama dua kali.
+
+### 4. Demo yang dipakai bersama
+File: `src/lib/demo/reset.ts`
+
+- Tiga orang membuka demo bersamaan. Kenapa data hanya dibuat sekali? Petunjuk: `for update`.
+- Kenapa pengunjung demo tidak boleh menyimpan kunci API sungguhan?

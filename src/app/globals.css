@@ -1,0 +1,50 @@
+@import "tailwindcss";
+@import "@fontsource-variable/archivo/wdth.css";
+
+@theme {
+  --font-sans: "Archivo Variable", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+  --color-ink: #14233c;
+  --color-ink-soft: #22365a;
+  --color-muted: #54617a;
+  --color-line: #cdd6e1;
+  --color-mist: #e8edf3;
+  --color-paper: #ffffff;
+  --color-brand: #f6ba0a;
+  --color-brand-dark: #dfa600;
+  --color-track: #bcc8d6;
+  --color-pass: #15713f;
+  --color-pass-soft: #def2e6;
+  --color-fail: #bd271e;
+  --color-fail-soft: #fce8e6;
+}
+
+@layer base {
+  * { border-color: var(--color-line); }
+  html { scroll-behavior: smooth; }
+  body { background: var(--color-mist); color: var(--color-ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+  h1, h2, h3 { font-stretch: 112%; text-wrap: balance; letter-spacing: -0.01em; }
+  p, li, dd { text-wrap: pretty; }
+  time, table { font-variant-numeric: tabular-nums; }
+  button:not(:disabled), [role="button"], summary, select { cursor: pointer; }
+  :focus-visible { outline: 3px solid var(--color-ink); outline-offset: 2px; }
+  .on-ink :focus-visible { outline-color: var(--color-brand); }
+}
+
+/* The tiles of a signal-box panel. The editor canvas uses the same grid. */
+@utility panel-tiles {
+  background-color: var(--color-mist);
+  background-image: linear-gradient(to right, #d8e0e9 1px, transparent 1px), linear-gradient(to bottom, #d8e0e9 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+/* Lights one stretch of track, in the direction of travel. */
+@utility track-lit {
+  stroke-dasharray: 1;
+  animation: track-lit 260ms ease-out both;
+}
+@keyframes track-lit { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; transition-duration: 0.01ms !important; transition-delay: 0s !important; scroll-behavior: auto !important; }
+}

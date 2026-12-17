@@ -1,0 +1,57 @@
+"use client";
+
+import { X } from "lucide-react";
+import { useState } from "react";
+import type { RunSummary } from "@/lib/queries";
+import type { WorkflowDefinition } from "@/lib/workflow/definition";
+import { cn, formatDateTime, formatMs } from "@/lib/utils";
+import { TrackDiagram } from "./track-diagram";
+
+const triggers = { WEBHOOK: "Webhook", CRON: "Jadwal", REPLAY: "Replay", MANUAL_TEST: "Uji manual" };
+const statuses = { PENDING: "Menunggu", RUNNING: "Berjalan", SUCCESS: "Berhasil", FAILED: "Gagal" };
+
+export function WorkflowRow({ workflow }: { workflow: { id: string; name: string; description: string; isActive: boolean; definition: WorkflowDefinition; runs: RunSummary[] } }) {
+  const { name, description, isActive, definition, runs } = workflow;
+  const [selected, setSelected] = useState(runs[0]?.id);
+  const run = runs.find((r) => r.id === selected) ?? runs[0];
+
+  return (
+    <article className="rounded-lg bg-paper p-5 sm:p-6">
+      <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-3">
+        <div className="max-w-2xl">
+          <h2 className="text-xl font-semibold">{name}</h2>
+          <p className="mt-1 text-muted">{description}</p>
+        </div>
+        <p className="flex items-center gap-2 font-medium">
+          <span aria-hidden className={cn("size-2.5 rounded-full", isActive ? "bg-pass" : "border-2 border-[#7f8ca1]")} />
+          {isActive ? "Aktif" : "Nonaktif"}
+        </p>
+      </div>
+
+      <div className="mt-5"><TrackDiagram key={run?.id} definition={definition} steps={run?.steps} /></div>
+
+      {run ? (
+        <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3 border-t pt-4">
+          <div role="group" aria-label={`Eksekusi terbaru ${name}`} className="-ml-1.5 flex flex-row-reverse">
+            {runs.map((r) => (
+              <button key={r.id} type="button" aria-pressed={r.id === run.id} onClick={() => setSelected(r.id)} title={`${statuses[r.status]}, ${formatDateTime(r.at)}`} className="group grid size-8 place-items-center rounded-full">
+                <span className="sr-only">{statuses[r.status]}, {formatDateTime(r.at)}</span>
+                <span aria-hidden className={cn(
+                  "grid size-4.5 place-items-center rounded-full text-white ring-offset-2 group-hover:ring-2 group-hover:ring-track",
+                  r.status === "SUCCESS" ? "bg-pass" : r.status === "FAILED" ? "bg-fail" : "bg-brand",
+                  r.id === run.id && "ring-2 ring-ink group-hover:ring-ink",
+                )}>{r.status === "FAILED" && <X className="size-3" strokeWidth={3.5} />}</span>
+              </button>
+            ))}
+          </div>
+          <p aria-live="polite" className="min-w-0 flex-1 basis-64">
+            <strong className={cn("font-semibold", run.status === "FAILED" ? "text-fail" : run.status === "SUCCESS" && "text-pass")}>{statuses[run.status]}</strong>
+            {run.durationMs !== null && <> dalam {formatMs(run.durationMs)}</>}
+            <span className="text-muted">, {triggers[run.trigger]}, <time dateTime={run.at}>{formatDateTime(run.at)}</time></span>
+            {run.error && <span className="block">{run.error}</span>}
+          </p>
+        </div>
+      ) : <p className="mt-4 border-t pt-4 text-muted">Belum pernah dijalankan.</p>}
+    </article>
+  );
+}
