@@ -6,6 +6,7 @@ import { parseExpression } from "@/lib/workflow/expression";
 import { ancestors, autoLayout, findCycle } from "@/lib/workflow/graph";
 import { newNode } from "@/lib/workflow/nodes";
 import { suggestionsFor } from "@/lib/workflow/outputs";
+import { sampleBody } from "@/lib/workflow/sample";
 import { references } from "@/lib/workflow/template";
 import { setupProblems, structureProblems } from "@/lib/workflow/validate";
 
@@ -148,4 +149,23 @@ it("suggests only data that exists by then, with examples from a real run", () =
 
 it("gives new steps the first free id", () => {
   expect(newNode("AI_TRANSFORM", { x: 0, y: 0 }, ["ai_1", "ai_3"]).id).toBe("ai_2");
+});
+
+describe("sample data for a first test", () => {
+  const reading = (text: string): WorkflowDefinition => ({
+    nodes: [{ ...newNode("WEBHOOK_TRIGGER", { x: 0, y: 0 }, []), id: "in" }, { ...newNode("SEND_EMAIL", { x: 1, y: 0 }, []), id: "out", data: { label: "x", to: "a@example.com", subject: "x", body: text } }] as WorkflowDefinition["nodes"],
+    edges: [],
+  });
+
+  it("has every field the examples read, with a number where one is compared", () => {
+    expect(sampleBody(demoWorkflows[2]!.definition)).toEqual({ order_id: "A-1001", email: "ani@example.com", amount: 150_000 });
+    expect(Object.keys(sampleBody(demoWorkflows[0]!.definition) as object).toSorted()).toEqual(["company", "email", "message", "name"]);
+  });
+
+  it("builds nested data in any order, and falls back to a plain form", () => {
+    expect(sampleBody(reading("{{in.output.body.buyer}} {{in.output.body.buyer.email}} {{in.output.body.buyer}}"))).toEqual({ buyer: { email: "ani@example.com" } });
+    expect(Object.keys(sampleBody(reading("{{in.output.body}} {{in.output.query.x}} {{out.output.body.y}}")) as object)).toEqual(["nama", "email", "pesan"]);
+    sampleBody(reading("{{in.output.body.__proto__.polluted}}"));
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+  });
 });

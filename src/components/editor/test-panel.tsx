@@ -4,6 +4,7 @@ import { LoaderCircle, Play, Radio } from "lucide-react";
 import { useState } from "react";
 import type { Json } from "@/lib/db/schema";
 import { cn, formatMs } from "@/lib/utils";
+import { sampleBody } from "@/lib/workflow/sample";
 import { JsonBlock, StatusMark, StepList } from "../run-steps";
 import { stepWords } from "../run-words";
 import { Button } from "../ui/button";
@@ -11,8 +12,6 @@ import { controlStyles } from "../ui/field";
 import { useInfo } from "./info";
 import { useEditor } from "./store";
 import type { useTestRun } from "../use-run";
-
-const example = { nama: "Ani Lestari", email: "ani@example.com", pesan: "Halo, saya tertarik dengan produknya." };
 
 type Props = {
   test: ReturnType<typeof useTestRun>;
@@ -31,7 +30,7 @@ export function TestPanel({ test: { run, phase, error }, busy, onRun, onListen, 
   const [sample, setSample] = useState(() => {
     const last = trigger && samples[trigger.id];
     const body: Json | undefined = last && typeof last === "object" && !Array.isArray(last) ? last.body : undefined;
-    return JSON.stringify(body && Object.keys(body).length ? body : example, null, 2);
+    return JSON.stringify(body && Object.keys(body).length ? body : sampleBody(definition), null, 2);
   });
   const working = busy || phase === "running";
 

@@ -21,7 +21,8 @@
 
 @layer base {
   * { border-color: var(--color-line); }
-  html { scroll-behavior: smooth; }
+  /* The app has one, light look, also when the computer is set to dark. */
+  html { color-scheme: only light; scroll-behavior: smooth; }
   body { background: var(--color-mist); color: var(--color-ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
   h1, h2, h3 { font-stretch: 112%; text-wrap: balance; letter-spacing: -0.01em; }
   p, li, dd { text-wrap: pretty; }
@@ -37,6 +38,9 @@
   background-image: linear-gradient(to right, #d8e0e9 1px, transparent 1px), linear-gradient(to bottom, #d8e0e9 1px, transparent 1px);
   background-size: 28px 28px;
 }
+
+/* React Flow follows the dark setting of the computer. This canvas has one look. */
+html .react-flow { color-scheme: only light; }
 
 /* The dots on the canvas where a connection starts or ends. */
 .react-flow__handle {
