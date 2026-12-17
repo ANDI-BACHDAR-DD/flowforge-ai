@@ -52,22 +52,26 @@ export async function loginWithGoogle() {
 
 /** One click into the seeded workspace. The password never reaches the browser. */
 export async function loginAsDemo(): Promise<void> {
-  const password = env().DEMO_PASSWORD;
-  if (!password) redirect("/login?error=demo");
+  const problem = await openDemo();
+  redirect(problem ? `/login?error=${problem}` : APP_HOME);
+}
+
+/** Returns the message to show on the login page, so a server problem never ends in a blank error page. */
+async function openDemo(): Promise<"demo" | "busy" | null> {
   try {
+    const password = env().DEMO_PASSWORD;
+    if (!password) throw new Error("DEMO_PASSWORD is not set");
     await rateLimit("demo-login", clientIp(await headers()), 20, 3600);
+    const { error } = await (await supabaseForUser()).auth.signInWithPassword({ email: DEMO_EMAIL, password });
+    if (error) throw error;
+    await resetDemo({ olderThanHours: 6 });
+    (await cookies()).delete(WORKSPACE_COOKIE);
+    return null;
   } catch (error) {
-    if (error instanceof AppError) redirect("/login?error=busy");
-    throw error;
-  }
-  const { error } = await (await supabaseForUser()).auth.signInWithPassword({ email: DEMO_EMAIL, password });
-  if (error) {
+    if (error instanceof AppError) return "busy";
     log("error", "demo.login_failed", { error });
-    redirect("/login?error=demo");
+    return "demo";
   }
-  await resetDemo({ olderThanHours: 6 });
-  (await cookies()).delete(WORKSPACE_COOKIE);
-  redirect(APP_HOME);
 }
 
 export async function logout() {
